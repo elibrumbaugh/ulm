@@ -11,6 +11,7 @@ The shell:
 - Loads Ulm Studio (Bone), Ulm Studio (Charcoal), Auto appearance, or a user-supplied `.wsz` / `ulm-skin` path
 - Collapses docked window borders into a single 0.5 pt seam
 - Publishes Now Playing info and handles hardware media keys
+- Follows Spotify and YouTube Music when local playback is idle, without launching those apps
 
 ## Build
 

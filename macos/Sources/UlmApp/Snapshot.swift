@@ -40,13 +40,29 @@ enum Snapshot {
 
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 620)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 700)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
 
         try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
         try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
         try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
         controller.applyAppearance(.bone)
+        controller.scale = .two
+        _ = controller.engine.stop()
+        controller.companion = ExternalTrack(
+            source: .spotify,
+            title: "Nude",
+            artist: "Radiohead",
+            durationSecs: 255,
+            positionSecs: 72,
+            playing: true
+        )
+        try write(
+            view: main,
+            size: NSSize(width: 550, height: 232),
+            to: directory.appendingPathComponent("companion-spotify-2x.png")
+        )
+        controller.companion = nil
         controller.scale = .one
     }
 

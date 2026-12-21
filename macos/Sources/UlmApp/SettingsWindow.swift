@@ -48,6 +48,15 @@ struct SettingsView: View {
                     .onChange(of: model.gapless) { _, value in
                         model.applyGapless(value)
                     }
+                Toggle("Follow Spotify & YouTube Music when idle", isOn: $model.followExternal)
+                    .onChange(of: model.followExternal) { _, value in
+                        model.applyFollowExternal(value)
+                    }
+                if let note = model.companionNote {
+                    Text(note)
+                        .font(.system(size: 12))
+                        .foregroundStyle(RamsTokens.muted)
+                }
                 Text(model.outputInfo)
                     .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(RamsTokens.muted)
@@ -71,7 +80,7 @@ struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(RamsTokens.grid12 * 2)
-        .frame(width: 420, height: 620)
+        .frame(width: 420, height: 700)
         .background(RamsTokens.boneSurface)
     }
 
@@ -111,6 +120,8 @@ final class SettingsModel: ObservableObject {
     @Published var appearance: String
     @Published var replayGain: Int
     @Published var gapless: Bool
+    @Published var followExternal: Bool
+    @Published var companionNote: String?
     @Published var outputInfo: String
 
     weak var player: PlayerController?
@@ -135,6 +146,8 @@ final class SettingsModel: ObservableObject {
         appearance = player.appearance.rawValue
         replayGain = Int(player.engine.replayGain)
         gapless = player.engine.gapless
+        followExternal = player.followExternal
+        companionNote = player.companionNote
         outputInfo = Self.describeOutput(player)
     }
 
@@ -145,6 +158,8 @@ final class SettingsModel: ObservableObject {
         appearance = player.appearance.rawValue
         replayGain = Int(player.engine.replayGain)
         gapless = player.engine.gapless
+        followExternal = player.followExternal
+        companionNote = player.companionNote
         outputInfo = Self.describeOutput(player)
     }
 
@@ -161,6 +176,10 @@ final class SettingsModel: ObservableObject {
 
     func applyGapless(_ value: Bool) {
         player?.engine.gapless = value
+    }
+
+    func applyFollowExternal(_ value: Bool) {
+        player?.setFollowExternal(value)
     }
 
     func applyAppearance(_ value: String) {

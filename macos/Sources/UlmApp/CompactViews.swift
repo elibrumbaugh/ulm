@@ -257,7 +257,7 @@ final class MainPlayerView: CompactChromeView {
         drawStudioTitle("ULM", shaded: shaded)
 
         if shaded {
-            let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(140), size: S(8))
+            let title = StudioType.ellipsize(controller.displayTitle, maxWidth: S(140), size: S(8))
             StudioType.draw(title, at: NSPoint(x: S(44), y: S(2.5)), color: p.ink, size: S(8))
             StudioType.drawRight(timeLabel(model), right: S(236), y: S(2.5), color: p.ink, size: S(8), digits: true)
             return
@@ -269,13 +269,13 @@ final class MainPlayerView: CompactChromeView {
         NSBezierPath(roundedRect: aperture.insetBy(dx: S(1), dy: S(1)), xRadius: S(3), yRadius: S(3)).addClip()
 
         StudioType.draw(timeLabel(model), at: NSPoint(x: S(16), y: S(21)), color: p.visFg, size: S(14), weight: .medium, digits: true)
-        let duration = model.durationSecs.map(formatClock) ?? "--:--"
+        let duration = controller.displayDuration.map(formatClock) ?? "—"
         StudioType.draw("/ \(duration)", at: NSPoint(x: S(64), y: S(26)), color: p.tertiary, size: S(8), digits: true)
         drawVisualizer(in: R(16, 38, 92, 12))
 
-        let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(140), size: S(10), weight: .medium)
+        let title = StudioType.ellipsize(controller.displayTitle, maxWidth: S(140), size: S(10), weight: .medium)
         StudioType.draw(title, at: NSPoint(x: S(116), y: S(22)), color: p.visFg, size: S(10), weight: .medium)
-        StudioType.draw(metadataLine(), at: NSPoint(x: S(116), y: S(36)), color: p.tertiary, size: S(7.5), digits: true)
+        StudioType.draw(controller.displaySourceLine, at: NSPoint(x: S(116), y: S(36)), color: p.tertiary, size: S(7.5), digits: true)
         NSGraphicsContext.current?.restoreGraphicsState()
 
         drawSeek(model)
@@ -337,22 +337,17 @@ final class MainPlayerView: CompactChromeView {
     }
 
     private func timeLabel(_ model: TransportModel) -> String {
+        if controller.showingCompanion {
+            guard let position = controller.displayPosition else { return "—" }
+            if controller.showRemaining, let duration = controller.displayDuration {
+                return "−" + formatClock(max(duration - position, 0))
+            }
+            return formatClock(position)
+        }
         if controller.showRemaining, let duration = model.durationSecs {
             return "−" + formatClock(max(duration - model.positionSecs, 0))
         }
         return formatClock(model.positionSecs)
-    }
-
-    private func metadataLine() -> String {
-        let path = controller.engine.path
-        let ext = URL(fileURLWithPath: path).pathExtension.uppercased()
-        let channels = controller.engine.trackChannels
-        let rate = controller.engine.trackSampleRate
-        if path.isEmpty { return "LOCAL · LOSSLESS" }
-        let codec = ext.isEmpty ? "AUDIO" : ext
-        let khz = rate > 0 ? String(format: "%.1f kHz", Double(rate) / 1000) : "— kHz"
-        let ch = channels == 1 ? "MONO" : "STEREO"
-        return "\(codec) · \(khz) · \(ch)"
     }
 
     private func drawVisualizer(in aperture: NSRect) {

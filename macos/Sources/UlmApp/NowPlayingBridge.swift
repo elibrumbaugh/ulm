@@ -18,13 +18,11 @@ final class NowPlayingBridge {
         center.changePlaybackPositionCommand.isEnabled = true
 
         center.playCommand.addTarget { [weak self] _ in
-            _ = self?.controller?.engine.play()
-            self?.controller?.refresh()
+            self?.controller?.playLocalOrCompanion()
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            _ = self?.controller?.engine.pause()
-            self?.controller?.refresh()
+            self?.controller?.pauseLocalOrCompanion()
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
@@ -32,13 +30,11 @@ final class NowPlayingBridge {
             return .success
         }
         center.nextTrackCommand.addTarget { [weak self] _ in
-            _ = self?.controller?.engine.next()
-            self?.controller?.refresh()
+            self?.controller?.nextTrack()
             return .success
         }
         center.previousTrackCommand.addTarget { [weak self] _ in
-            _ = self?.controller?.engine.previous()
-            self?.controller?.refresh()
+            self?.controller?.previousTrack()
             return .success
         }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
@@ -58,27 +54,34 @@ final class NowPlayingBridge {
     func publish() {
         guard let controller else { return }
         var info: [String: Any] = [:]
-        let title = controller.engine.title
+        let title = controller.displayTitle
         info[MPMediaItemPropertyTitle] = title.isEmpty ? "Ulm" : title
-        let artist = controller.engine.artist
+        let artist = controller.showingCompanion ? (controller.companion?.artist ?? "") : controller.engine.artist
         if !artist.isEmpty {
             info[MPMediaItemPropertyArtist] = artist
         }
-        let duration = controller.engine.durationSecs
-        if duration > 0 {
+        if let duration = controller.displayDuration, duration > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = controller.engine.positionSecs
-        info[MPNowPlayingInfoPropertyPlaybackRate] = controller.engine.state == .playing ? 1.0 : 0.0
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = controller.displayPosition ?? 0
+        let playing = controller.showingCompanion
+            ? (controller.companion?.playing ?? false)
+            : controller.engine.state == .playing
+        info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         if #available(macOS 10.12.2, *) {
-            switch controller.engine.state {
-            case .playing:
-                MPNowPlayingInfoCenter.default().playbackState = .playing
-            case .paused:
-                MPNowPlayingInfoCenter.default().playbackState = .paused
-            default:
-                MPNowPlayingInfoCenter.default().playbackState = .stopped
+            if controller.showingCompanion {
+                MPNowPlayingInfoCenter.default().playbackState =
+                    (controller.companion?.playing ?? false) ? .playing : .paused
+            } else {
+                switch controller.engine.state {
+                case .playing:
+                    MPNowPlayingInfoCenter.default().playbackState = .playing
+                case .paused:
+                    MPNowPlayingInfoCenter.default().playbackState = .paused
+                default:
+                    MPNowPlayingInfoCenter.default().playbackState = .stopped
+                }
             }
         }
     }

@@ -33,6 +33,10 @@ final class PlayerController {
     var selectedPlaylistIndex: Int = 0
     var lastError: String?
     var onChange: (() -> Void)?
+    var followExternal: Bool
+    var companion: ExternalTrack?
+    var companionNote: String?
+    var companionMonitor: ExternalNowPlayingMonitor?
 
     init(headless: Bool = false) {
         engine = UlmEngineHandle(headless: headless)
@@ -42,6 +46,60 @@ final class PlayerController {
         scale = backing >= 2 ? .two : .one
         engine.volume = 0.8
         engine.eqEnabled = true
+        if UserDefaults.standard.object(forKey: "ulm.followExternal") == nil {
+            followExternal = true
+        } else {
+            followExternal = UserDefaults.standard.bool(forKey: "ulm.followExternal")
+        }
+    }
+
+    var showingCompanion: Bool {
+        companionOwner(
+            localState: engine.state,
+            followEnabled: followExternal,
+            external: companion
+        ) == .external
+    }
+
+    var displayTitle: String {
+        if showingCompanion, let companion {
+            return companion.title
+        }
+        return model.currentTitle
+    }
+
+    var displayPosition: Double? {
+        if showingCompanion {
+            return companion?.positionSecs
+        }
+        return engine.positionSecs
+    }
+
+    var displayDuration: Double? {
+        if showingCompanion {
+            return companion?.durationSecs
+        }
+        let duration = engine.durationSecs
+        return duration > 0 ? duration : nil
+    }
+
+    var displaySourceLine: String {
+        if showingCompanion, let companion {
+            return companion.sourceLine
+        }
+        return localMetadataLine()
+    }
+
+    func setFollowExternal(_ enabled: Bool) {
+        followExternal = enabled
+        UserDefaults.standard.set(enabled, forKey: "ulm.followExternal")
+        if enabled {
+            companionMonitor?.start()
+        } else {
+            companion = nil
+            companionMonitor?.stop()
+        }
+        refresh()
     }
 
     var model: TransportModel {
@@ -132,6 +190,11 @@ final class PlayerController {
     }
 
     func playPause() {
+        if showingCompanion {
+            companionMonitor?.playPause()
+            refresh()
+            return
+        }
         if engine.state == .playing {
             _ = engine.pause()
         } else {
@@ -140,10 +203,61 @@ final class PlayerController {
         refresh()
     }
 
+    func playLocalOrCompanion() {
+        if showingCompanion {
+            companionMonitor?.playPause()
+        } else {
+            _ = engine.play()
+        }
+        refresh()
+    }
+
+    func pauseLocalOrCompanion() {
+        if showingCompanion {
+            if companion?.playing == true {
+                companionMonitor?.playPause()
+            }
+        } else {
+            _ = engine.pause()
+        }
+        refresh()
+    }
+
+    func nextTrack() {
+        if showingCompanion {
+            companionMonitor?.next()
+        } else {
+            _ = engine.next()
+        }
+        refresh()
+    }
+
+    func previousTrack() {
+        if showingCompanion {
+            companionMonitor?.previous()
+        } else {
+            _ = engine.previous()
+        }
+        refresh()
+    }
+
     func seek(by delta: Double) {
+        if showingCompanion { return }
         let next = max(0, engine.positionSecs + delta)
         _ = engine.seek(seconds: next)
         refresh()
+    }
+
+    func localMetadataLine() -> String {
+        let path = engine.path
+        let ext = URL(fileURLWithPath: path).pathExtension.uppercased()
+        let channels = engine.trackChannels
+        let rate = engine.trackSampleRate
+        if path.isEmpty { return "LOCAL · LOSSLESS" }
+        let codec = ext.isEmpty ? "AUDIO" : ext
+        let khz = rate > 0 ? String(format: "%.1f kHz", Double(rate) / 1000) : "— kHz"
+        let ch = channels == 1 ? "MONO" : "STEREO"
+        return "\(codec) · \(khz) · \(ch)"
     }
 
     func nudgeVolume(_ delta: Float) {

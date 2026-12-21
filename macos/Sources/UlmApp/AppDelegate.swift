@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var timer: Timer?
     var keyMonitor: Any?
     let nowPlaying = NowPlayingBridge()
+    let companion = ExternalNowPlayingMonitor()
     var appearanceObserver: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -49,6 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMenu()
         installKeys()
         nowPlaying.install(controller: controller)
+        controller.companionMonitor = companion
+        companion.onUpdate = { [weak self] track in
+            guard let self else { return }
+            self.controller.companion = track
+            self.controller.companionNote = self.companion.permissionNote
+            self.mainWC.chrome.needsDisplay = true
+            self.settingsModel?.reload()
+            self.nowPlaying.publish()
+        }
+        if controller.followExternal {
+            companion.start()
+        }
         appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             self?.controller.applyAutoAppearanceIfNeeded()
         }
@@ -106,15 +119,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "close":
             NSApp.terminate(nil)
         case "prev":
-            _ = controller.engine.previous()
+            controller.previousTrack()
         case "play":
-            _ = controller.engine.play()
+            controller.playLocalOrCompanion()
         case "pause":
-            _ = controller.engine.pause()
+            controller.pauseLocalOrCompanion()
         case "stop":
-            _ = controller.engine.stop()
+            if !controller.showingCompanion {
+                _ = controller.engine.stop()
+            }
         case "next":
-            _ = controller.engine.next()
+            controller.nextTrack()
         case "shuffle":
             controller.engine.shuffle.toggle()
         case "repeat":
@@ -267,15 +282,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         switch chars {
         case "z":
-            _ = controller.engine.previous()
+            controller.previousTrack()
         case "x":
-            _ = controller.engine.play()
+            controller.playLocalOrCompanion()
         case "c":
-            _ = controller.engine.pause()
+            controller.pauseLocalOrCompanion()
         case "v":
-            _ = controller.engine.stop()
+            if !controller.showingCompanion {
+                _ = controller.engine.stop()
+            }
         case "b":
-            _ = controller.engine.next()
+            controller.nextTrack()
         case "s":
             controller.engine.shuffle.toggle()
         case "r":
@@ -327,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 420, height: 620))
+            window.setContentSize(NSSize(width: 420, height: 700))
             settingsWindow = window
         }
         settingsModel?.reload()
