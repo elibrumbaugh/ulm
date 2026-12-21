@@ -1,0 +1,41 @@
+# Ulm Studio — original default skin.
+# Restrained warm greys, honest controls, orange and green used only as
+# functional signals. No third-party artwork.
+
+format = "ulm-skin"
+version = "0.1"
+
+[meta]
+name = "Ulm Studio"
+author = "Ulm"
+description = "Default compact skin. Warm light grey, matte charcoal type, orange for play, green for meters."
+
+[metrics]
+main_width = 275
+main_height = 116
+eq_width = 275
+eq_height = 116
+playlist_width = 275
+playlist_height = 116
+scale = "integer"
+
+[palette]
+canvas = "#C8C3B8"
+panel = "#B7B2A8"
+ink = "#2A2926"
+muted = "#6B675F"
+line = "#9C978D"
+accent = "#D9782E"
+ok = "#3D8A58"
+vis_bg = "#242320"
+
+[playlist]
+normal = "#C8C4BA"
+current = "#FFFFFF"
+normal_bg = "#1E1E1C"
+selected_bg = "#3D8A58"
+font = "Ulm Sans"
+
+[type]
+face = "bitmap-5x7"
+tracking = 1

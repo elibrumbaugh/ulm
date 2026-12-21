@@ -5,6 +5,7 @@ members = [
     "crates/ulm-playlist",
     "crates/ulm-audio",
     "crates/ulm-ffi",
+    "crates/ulm-skin",
 ]
 
 [workspace.package]
@@ -20,4 +21,5 @@ ulm-dsp = { path = "crates/ulm-dsp" }
 ulm-playlist = { path = "crates/ulm-playlist" }
 ulm-audio = { path = "crates/ulm-audio" }
 ulm-ffi = { path = "crates/ulm-ffi" }
+ulm-skin = { path = "crates/ulm-skin" }
 thiserror = "2"
