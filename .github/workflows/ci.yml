@@ -33,3 +33,10 @@ jobs:
         run: |
           cargo run -p ulm-cli -- tone target/ulm-tone.wav
           cargo run -p ulm-cli -- play target/ulm-tone.wav --headless --preset Rock --seconds 0.15
+      - name: Build macOS shell
+        if: runner.os == 'macOS'
+        run: |
+          cargo build -p ulm-ffi
+          swift test --package-path macos
+          macos/scripts/build-app.sh debug
+          macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot /tmp/ulm-macos-renders

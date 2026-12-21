@@ -1,7 +1,7 @@
 # Ulm agent notes
 
-Ulm is a compact local music player. This repo is the Rust foundation. Native
-shells are planned under `macos/` and `windows/` and are not implemented yet.
+Ulm is a compact local music player. This repo is the Rust foundation plus the
+v1 macOS AppKit shell under `macos/`. The Windows shell is still planned.
 
 ## Hard rules
 
@@ -37,6 +37,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p ulm-cli -- play track.flac --headless --preset Rock
 cargo run -p ulm-cli -- render --skin skins/ulm-studio --out docs/renders
+cargo build -p ulm-ffi && swift test --package-path macos
+macos/scripts/build-app.sh
 ```
 
 Linux builds need `libasound2-dev` and `pkg-config` because cpal links ALSA.

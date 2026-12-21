@@ -9,9 +9,8 @@ The name refers to the Ulm School of Design. The default skin, **Ulm Studio**,
 is an original Rams-minded layout: warm greys, honest controls, orange and
 green used only as functional signals.
 
-This repository is the foundation: a shared Rust core. Native shells come
-next — AppKit on macOS (SwiftUI only for settings) and Win32 or WinUI on
-Windows. Linux and mobile are later.
+This repository is the shared Rust core plus the v1 macOS AppKit shell.
+A Windows shell comes next. Linux and mobile are later.
 
 ## What works today
 
@@ -22,7 +21,8 @@ Windows. Linux and mobile are later.
 - Classic `.wsz` parsing from files **you** supply
 - Original `ulm-skin` format and the Ulm Studio default skin
 - Headless PNG proofs of the three compact windows
-- C ABI for the future shells
+- C ABI for native shells
+- macOS AppKit shell with Main, EQ, Playlist, and Settings
 
 Ulm does not bundle classic skins, third-party skins, or any commercial
 player artwork.
@@ -70,6 +70,10 @@ cargo test --workspace
 cargo run -p ulm-cli -- tone /tmp/ulm-tone.wav
 cargo run -p ulm-cli -- play /tmp/ulm-tone.wav --headless --preset Rock
 cargo run -p ulm-cli -- render --skin skins/ulm-studio --out docs/renders
+
+# macOS shell
+macos/scripts/build-app.sh
+open macos/dist/Ulm.app
 ```
 
 Headless mode never opens an audio device. Device output uses cpal 0.15 and
@@ -85,6 +89,15 @@ Proofs of Ulm Studio at classic compact size:
 - [`docs/renders/eq-2x.png`](docs/renders/eq-2x.png)
 - [`docs/renders/playlist-1x.png`](docs/renders/playlist-1x.png)
 - [`docs/renders/playlist-2x.png`](docs/renders/playlist-2x.png)
+
+macOS AppKit proofs:
+
+- [`docs/renders/macos/main.png`](docs/renders/macos/main.png)
+- [`docs/renders/macos/main-2x.png`](docs/renders/macos/main-2x.png)
+- [`docs/renders/macos/main-shade.png`](docs/renders/macos/main-shade.png)
+- [`docs/renders/macos/eq.png`](docs/renders/macos/eq.png)
+- [`docs/renders/macos/playlist.png`](docs/renders/macos/playlist.png)
+- [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
 
 ## Skins
 

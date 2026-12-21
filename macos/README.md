@@ -1,14 +1,32 @@
-# macOS shell (planned)
+# macOS shell
 
-v1 ships a thin AppKit shell. SwiftUI is reserved for settings.
+v1 AppKit shell for Ulm. SwiftUI is used only for Settings.
 
-The shell will:
+The shell:
 
-- Host the compact main, EQ, and playlist windows at 275×116 logical pixels
-- Snap and dock those windows, including shade mode
-- Integer-scale for HiDPI rather than resampling skin pixels
-- Drive playback through `ulm-ffi` (`crates/ulm-ffi/include/ulm.h`)
-- Keep keyboard-first transport: space, arrows, and the classic letter keys
+- Hosts the compact main, EQ, and playlist windows at 275×116 logical pixels
+- Snaps and docks those windows, including shade mode
+- Integer-scales 1× / 2× with nearest-neighbour filtering
+- Drives playback through `ulm-ffi` (`crates/ulm-ffi/include/ulm.h`)
+- Loads the bundled Ulm Studio skin, or a user-supplied `.wsz` / `ulm-skin` path
 
-This folder is intentionally empty of application code. The Rust core is the
-source of truth until the shell lands.
+## Build
+
+```bash
+macos/scripts/build-app.sh
+open macos/dist/Ulm.app
+```
+
+```bash
+cargo build -p ulm-ffi
+swift test --package-path macos
+```
+
+Snapshots of the AppKit views:
+
+```bash
+macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
+```
+
+Classic `.wsz` files are loaded only from paths you supply. The app does not
+bundle third-party skins.

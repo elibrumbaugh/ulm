@@ -4,3 +4,6 @@
 *.swp
 .idea
 .vscode
+macos/.build
+macos/dist
+.swiftpm
