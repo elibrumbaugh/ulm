@@ -1378,9 +1378,11 @@ name = "ulm-ffi"
 version = "0.1.0"
 dependencies = [
  "cbindgen",
+ "tempfile",
  "ulm-audio",
  "ulm-dsp",
  "ulm-playlist",
+ "ulm-skin",
 ]
 
 [[package]]

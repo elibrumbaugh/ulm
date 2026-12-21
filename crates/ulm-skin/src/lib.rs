@@ -20,7 +20,7 @@ pub use model::{
     MAIN_WIDTH,
 };
 pub use original::{load_original_skin, OriginalSkinError};
-pub use render::{render_player, render_skin_to_dir, RenderError, RenderTarget, Scale};
+pub use render::{render_player, render_skin_to_dir, DemoState, RenderError, RenderTarget, Scale};
 
 use std::path::Path;
 

@@ -6,12 +6,22 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+mod skin;
+
+pub use skin::{
+    ulm_skin_copy_sprite, ulm_skin_destroy, ulm_skin_has_sprite, ulm_skin_kind,
+    ulm_skin_last_error, ulm_skin_load, ulm_skin_name, ulm_skin_render, ulm_skin_sprite_height,
+    ulm_skin_sprite_width, ulm_skin_token_rgb, ulm_skin_vis_rgb, UlmRenderTarget, UlmScale,
+    UlmSkin, UlmSkinToken,
+};
+
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
+use std::path::PathBuf;
 use std::ptr;
 use ulm_audio::{Engine, PlaybackState, ReplayGainMode};
 use ulm_dsp::BAND_COUNT;
-use ulm_playlist::{load_playlist_file, RepeatMode};
+use ulm_playlist::{format_from_path, load_playlist_file, RepeatMode};
 
 /// Opaque engine handle.
 pub struct UlmEngine {
@@ -451,11 +461,362 @@ pub unsafe extern "C" fn ulm_engine_render(
     frames
 }
 
-fn cstr_to_str<'a>(ptr: *const c_char) -> Option<&'a str> {
+/// Current volume in `0.0..=1.0`.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_volume(engine: *const UlmEngine) -> f32 {
+    engine_ref(engine).map(|e| e.inner.volume()).unwrap_or(0.0)
+}
+
+/// Whether shuffle is on.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_shuffle(engine: *const UlmEngine) -> bool {
+    engine_ref(engine)
+        .map(|e| e.inner.shuffle())
+        .unwrap_or(false)
+}
+
+/// Current repeat mode.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_repeat(engine: *const UlmEngine) -> UlmRepeatMode {
+    match engine_ref(engine).map(|e| e.inner.repeat()) {
+        Some(RepeatMode::One) => UlmRepeatMode::UlmRepeatOne,
+        Some(RepeatMode::All) => UlmRepeatMode::UlmRepeatAll,
+        _ => UlmRepeatMode::UlmRepeatOff,
+    }
+}
+
+/// Cycle Off → All → One → Off. Returns the new mode.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_cycle_repeat(engine: *mut UlmEngine) -> UlmRepeatMode {
+    let Some(engine) = engine_mut(engine) else {
+        return UlmRepeatMode::UlmRepeatOff;
+    };
+    match engine.inner.cycle_repeat() {
+        RepeatMode::One => UlmRepeatMode::UlmRepeatOne,
+        RepeatMode::All => UlmRepeatMode::UlmRepeatAll,
+        RepeatMode::Off => UlmRepeatMode::UlmRepeatOff,
+    }
+}
+
+/// Current ReplayGain mode.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_replaygain(engine: *const UlmEngine) -> UlmReplayGainMode {
+    match engine_ref(engine).map(|e| e.inner.replaygain_mode()) {
+        Some(ReplayGainMode::Track) => UlmReplayGainMode::UlmReplayGainTrack,
+        Some(ReplayGainMode::Album) => UlmReplayGainMode::UlmReplayGainAlbum,
+        _ => UlmReplayGainMode::UlmReplayGainOff,
+    }
+}
+
+/// Whether the equalizer is enabled.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_eq_enabled(engine: *const UlmEngine) -> bool {
+    engine_ref(engine)
+        .map(|e| e.inner.with_eq(|eq| eq.enabled()))
+        .unwrap_or(false)
+}
+
+/// Preamp in dB.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_preamp_db(engine: *const UlmEngine) -> f32 {
+    engine_ref(engine)
+        .map(|e| e.inner.with_eq(|eq| eq.preamp_db()))
+        .unwrap_or(0.0)
+}
+
+/// Gain of one EQ band in dB. Returns 0 if the band is out of range.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_eq_band(engine: *const UlmEngine, band: u32) -> f32 {
+    engine_ref(engine)
+        .and_then(|e| e.inner.with_eq(|eq| eq.band_db(band as usize).ok()))
+        .unwrap_or(0.0)
+}
+
+/// Enable or disable gapless hand-off.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_set_gapless(
+    engine: *mut UlmEngine,
+    enabled: bool,
+) -> UlmStatus {
+    let Some(engine) = engine_mut(engine) else {
+        return UlmStatus::UlmStatusNullPointer;
+    };
+    engine.inner.set_gapless(enabled);
+    UlmStatus::UlmStatusOk
+}
+
+/// Whether gapless hand-off is enabled.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_gapless(engine: *const UlmEngine) -> bool {
+    engine_ref(engine)
+        .map(|e| e.inner.gapless())
+        .unwrap_or(false)
+}
+
+/// Whether a real output device is active.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_device_active(engine: *const UlmEngine) -> bool {
+    engine_ref(engine)
+        .map(|e| e.inner.device_active())
+        .unwrap_or(false)
+}
+
+/// Mix sample rate in Hz.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_sample_rate(engine: *const UlmEngine) -> u32 {
+    engine_ref(engine)
+        .map(|e| e.inner.sample_rate())
+        .unwrap_or(0)
+}
+
+/// Copy the current display title. Returns bytes written excluding NUL.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_title(
+    engine: *const UlmEngine,
+    out: *mut c_char,
+    cap: usize,
+) -> usize {
+    match engine_ref(engine) {
+        Some(e) => copy_str(&e.inner.current_title(), out, cap),
+        None => 0,
+    }
+}
+
+/// Copy the current artist tag, or empty. Returns bytes written excluding NUL.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_artist(
+    engine: *const UlmEngine,
+    out: *mut c_char,
+    cap: usize,
+) -> usize {
+    match engine_ref(engine).and_then(|e| e.inner.current_info()) {
+        Some(info) => copy_str(info.artist.as_deref().unwrap_or(""), out, cap),
+        None => copy_str("", out, cap),
+    }
+}
+
+/// Copy the current codec name. Returns bytes written excluding NUL.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_codec(
+    engine: *const UlmEngine,
+    out: *mut c_char,
+    cap: usize,
+) -> usize {
+    match engine_ref(engine).and_then(|e| e.inner.current_info()) {
+        Some(info) => copy_str(&info.codec, out, cap),
+        None => copy_str("", out, cap),
+    }
+}
+
+/// Copy the current track path. Returns bytes written excluding NUL.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_path(
+    engine: *const UlmEngine,
+    out: *mut c_char,
+    cap: usize,
+) -> usize {
+    match engine_ref(engine).and_then(|e| e.inner.current_path()) {
+        Some(path) => copy_str(&path.to_string_lossy(), out, cap),
+        None => copy_str("", out, cap),
+    }
+}
+
+/// Source sample rate of the current track, or 0.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_track_sample_rate(engine: *const UlmEngine) -> u32 {
+    engine_ref(engine)
+        .and_then(|e| e.inner.current_info())
+        .map(|i| i.sample_rate)
+        .unwrap_or(0)
+}
+
+/// Channel count of the current track, or 0.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_track_channels(engine: *const UlmEngine) -> u32 {
+    engine_ref(engine)
+        .and_then(|e| e.inner.current_info())
+        .map(|i| i.channels as u32)
+        .unwrap_or(0)
+}
+
+/// Number of tracks in the queue.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_len(engine: *const UlmEngine) -> usize {
+    engine_ref(engine)
+        .map(|e| e.inner.playlist_len())
+        .unwrap_or(0)
+}
+
+/// File-order index of the current track, or `-1`.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_current(engine: *const UlmEngine) -> i32 {
+    engine_ref(engine)
+        .and_then(|e| e.inner.current_index())
+        .map(|i| i as i32)
+        .unwrap_or(-1)
+}
+
+/// Copy a queue entry title. Returns bytes written excluding NUL.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_title(
+    engine: *const UlmEngine,
+    index: usize,
+    out: *mut c_char,
+    cap: usize,
+) -> usize {
+    match engine_ref(engine).and_then(|e| e.inner.playlist_title(index)) {
+        Some(title) => copy_str(&title, out, cap),
+        None => 0,
+    }
+}
+
+/// Copy a queue entry path. Returns bytes written excluding NUL.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_path(
+    engine: *const UlmEngine,
+    index: usize,
+    out: *mut c_char,
+    cap: usize,
+) -> usize {
+    match engine_ref(engine).and_then(|e| e.inner.playlist_path(index)) {
+        Some(path) => copy_str(&path.to_string_lossy(), out, cap),
+        None => 0,
+    }
+}
+
+/// Duration of a queue entry in seconds, or negative if unknown.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_duration(
+    engine: *const UlmEngine,
+    index: usize,
+) -> f64 {
+    engine_ref(engine)
+        .and_then(|e| e.inner.playlist_duration(index))
+        .unwrap_or(-1.0)
+}
+
+/// Append an audio file or playlist to the queue.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_add(
+    engine: *mut UlmEngine,
+    path: *const c_char,
+) -> UlmStatus {
+    let Some(engine) = engine_mut(engine) else {
+        return UlmStatus::UlmStatusNullPointer;
+    };
+    let Some(path) = cstr_to_str(path) else {
+        set_error(engine, "path is null or not UTF-8");
+        return UlmStatus::UlmStatusInvalidPath;
+    };
+    let path_buf = PathBuf::from(path);
+    if format_from_path(&path_buf).is_some() {
+        match load_playlist_file(&path_buf) {
+            Ok(list) => match engine.inner.append_playlist(list) {
+                Ok(_) => UlmStatus::UlmStatusOk,
+                Err(err) => {
+                    set_error(engine, err.to_string());
+                    UlmStatus::UlmStatusPlayback
+                }
+            },
+            Err(err) => {
+                set_error(engine, err.to_string());
+                UlmStatus::UlmStatusPlayback
+            }
+        }
+    } else {
+        match engine.inner.append_paths(&[path_buf]) {
+            Ok(_) => UlmStatus::UlmStatusOk,
+            Err(err) => {
+                set_error(engine, err.to_string());
+                UlmStatus::UlmStatusPlayback
+            }
+        }
+    }
+}
+
+/// Remove a queue entry by file-order index.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_remove(
+    engine: *mut UlmEngine,
+    index: usize,
+) -> UlmStatus {
+    let Some(engine) = engine_mut(engine) else {
+        return UlmStatus::UlmStatusNullPointer;
+    };
+    match engine.inner.remove_index(index) {
+        Ok(()) => UlmStatus::UlmStatusOk,
+        Err(err) => {
+            set_error(engine, err.to_string());
+            UlmStatus::UlmStatusInvalidArgument
+        }
+    }
+}
+
+/// Clear the queue and stop.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_clear(engine: *mut UlmEngine) -> UlmStatus {
+    let Some(engine) = engine_mut(engine) else {
+        return UlmStatus::UlmStatusNullPointer;
+    };
+    engine.inner.clear_playlist();
+    UlmStatus::UlmStatusOk
+}
+
+/// Select a queue entry and start playing it.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_playlist_play_index(
+    engine: *mut UlmEngine,
+    index: usize,
+) -> UlmStatus {
+    let Some(engine) = engine_mut(engine) else {
+        return UlmStatus::UlmStatusNullPointer;
+    };
+    match engine.inner.play_index(index) {
+        Ok(()) => UlmStatus::UlmStatusOk,
+        Err(err) => {
+            set_error(engine, err.to_string());
+            UlmStatus::UlmStatusPlayback
+        }
+    }
+}
+
+/// Write up to `count` oscilloscope samples in `-1.0..=1.0`. Returns the number written.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_oscilloscope(
+    engine: *mut UlmEngine,
+    out: *mut f32,
+    count: usize,
+) -> usize {
+    let Some(engine) = engine_mut(engine) else {
+        return 0;
+    };
+    if out.is_null() || count == 0 {
+        return 0;
+    }
+    let samples = engine.inner.oscilloscope();
+    let n = samples.len().min(count);
+    ptr::copy_nonoverlapping(samples.as_ptr(), out, n);
+    n
+}
+
+pub(crate) fn cstr_to_str<'a>(ptr: *const c_char) -> Option<&'a str> {
     if ptr.is_null() {
         return None;
     }
     unsafe { CStr::from_ptr(ptr) }.to_str().ok()
+}
+
+pub(crate) fn copy_str(text: &str, out: *mut c_char, cap: usize) -> usize {
+    if out.is_null() || cap == 0 {
+        return 0;
+    }
+    let bytes = text.as_bytes();
+    let n = bytes.len().min(cap - 1);
+    unsafe {
+        ptr::copy_nonoverlapping(bytes.as_ptr(), out as *mut u8, n);
+        *out.add(n) = 0;
+    }
+    n
 }
 
 #[cfg(test)]
@@ -498,6 +859,114 @@ mod tests {
                 UlmStatus::UlmStatusNullPointer
             );
             ulm_engine_destroy(ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn ffi_playlist_metadata_and_eq_round_trip() {
+        let dir = tempfile_dir();
+        let a = dir.join("one.wav");
+        let b = dir.join("two.wav");
+        write_sine_wav(&a, 22_050, 0.2, 440.0).unwrap();
+        write_sine_wav(&b, 22_050, 0.2, 660.0).unwrap();
+
+        unsafe {
+            let engine = ulm_engine_create_headless();
+            assert!(!engine.is_null());
+            let path_a = CString::new(a.to_str().unwrap()).unwrap();
+            let path_b = CString::new(b.to_str().unwrap()).unwrap();
+            assert_eq!(
+                ulm_engine_load_file(engine, path_a.as_ptr()),
+                UlmStatus::UlmStatusOk
+            );
+            assert_eq!(
+                ulm_engine_playlist_add(engine, path_b.as_ptr()),
+                UlmStatus::UlmStatusOk
+            );
+            assert_eq!(ulm_engine_playlist_len(engine), 2);
+
+            let mut title = [0i8; 64];
+            assert!(ulm_engine_title(engine, title.as_mut_ptr(), title.len()) > 0);
+            assert!(ulm_engine_track_sample_rate(engine) > 0);
+
+            assert_eq!(ulm_engine_set_volume(engine, 0.4), UlmStatus::UlmStatusOk);
+            assert!((ulm_engine_volume(engine) - 0.4).abs() < 0.001);
+            assert_eq!(
+                ulm_engine_set_eq_band(engine, 0, 3.5),
+                UlmStatus::UlmStatusOk
+            );
+            assert!((ulm_engine_eq_band(engine, 0) - 3.5).abs() < 0.01);
+            assert_eq!(
+                ulm_engine_set_replaygain(engine, UlmReplayGainMode::UlmReplayGainTrack),
+                UlmStatus::UlmStatusOk
+            );
+            assert_eq!(
+                ulm_engine_replaygain(engine),
+                UlmReplayGainMode::UlmReplayGainTrack
+            );
+            assert_eq!(
+                ulm_engine_set_gapless(engine, false),
+                UlmStatus::UlmStatusOk
+            );
+            assert!(!ulm_engine_gapless(engine));
+            assert_eq!(
+                ulm_engine_playlist_play_index(engine, 1),
+                UlmStatus::UlmStatusOk
+            );
+            assert_eq!(ulm_engine_playlist_current(engine), 1);
+            assert_eq!(
+                ulm_engine_playlist_remove(engine, 0),
+                UlmStatus::UlmStatusOk
+            );
+            assert_eq!(ulm_engine_playlist_len(engine), 1);
+            ulm_engine_destroy(engine);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn ffi_skin_tokens_and_render() {
+        let skin_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skins/ulm-studio");
+        unsafe {
+            let path = CString::new(skin_dir.to_str().unwrap()).unwrap();
+            let skin = ulm_skin_load(path.as_ptr());
+            assert!(!skin.is_null());
+            let mut name = [0i8; 64];
+            assert!(ulm_skin_name(skin, name.as_mut_ptr(), name.len()) > 0);
+            assert_eq!(ulm_skin_kind(skin), 0);
+            let mut rgb = [0u8; 3];
+            assert!(ulm_skin_token_rgb(
+                skin,
+                UlmSkinToken::UlmSkinAccent,
+                rgb.as_mut_ptr()
+            ));
+            assert_eq!(rgb, [0xD9, 0x78, 0x2E]);
+
+            let mut width = 0u32;
+            let mut height = 0u32;
+            let mut rgba = vec![0u8; 275 * 116 * 4];
+            let written = ulm_skin_render(
+                skin,
+                UlmRenderTarget::UlmRenderMain,
+                UlmScale::UlmScale1x,
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+                rgba.as_mut_ptr(),
+                rgba.len(),
+                &mut width,
+                &mut height,
+            );
+            assert_eq!((width, height), (275, 116));
+            assert_eq!(written, rgba.len());
+            ulm_skin_destroy(skin);
         }
     }
 

@@ -28,6 +28,25 @@ enum UlmPlaybackState {
 typedef int32_t UlmPlaybackState;
 
 /**
+ * Compact window to rasterise.
+ */
+enum UlmRenderTarget {
+  /**
+   * Main transport window.
+   */
+  UlmRenderMain = 0,
+  /**
+   * Equalizer.
+   */
+  UlmRenderEq = 1,
+  /**
+   * Playlist editor.
+   */
+  UlmRenderPlaylist = 2,
+};
+typedef int32_t UlmRenderTarget;
+
+/**
  * Repeat mode mirrored for C.
  */
 enum UlmRepeatMode {
@@ -66,6 +85,76 @@ enum UlmReplayGainMode {
 typedef int32_t UlmReplayGainMode;
 
 /**
+ * Integer scale for skin rasterisation.
+ */
+enum UlmScale {
+  /**
+   * Native pixels.
+   */
+  UlmScale1x = 1,
+  /**
+   * Double size, nearest neighbour.
+   */
+  UlmScale2x = 2,
+};
+typedef int32_t UlmScale;
+
+/**
+ * Palette / playlist / vis token identifiers.
+ */
+enum UlmSkinToken {
+  /**
+   * Window fill.
+   */
+  UlmSkinCanvas = 0,
+  /**
+   * Title strip and recessed controls.
+   */
+  UlmSkinPanel = 1,
+  /**
+   * Primary type.
+   */
+  UlmSkinInk = 2,
+  /**
+   * Secondary labels.
+   */
+  UlmSkinMuted = 3,
+  /**
+   * Hairlines.
+   */
+  UlmSkinLine = 4,
+  /**
+   * Play / active accent.
+   */
+  UlmSkinAccent = 5,
+  /**
+   * Meters and enabled toggles.
+   */
+  UlmSkinOk = 6,
+  /**
+   * Visualizer well.
+   */
+  UlmSkinVisBg = 7,
+  /**
+   * Playlist unselected text.
+   */
+  UlmSkinPlaylistNormal = 8,
+  /**
+   * Playlist current text.
+   */
+  UlmSkinPlaylistCurrent = 9,
+  /**
+   * Playlist background.
+   */
+  UlmSkinPlaylistBg = 10,
+  /**
+   * Playlist selected row.
+   */
+  UlmSkinPlaylistSelected = 11,
+};
+typedef int32_t UlmSkinToken;
+
+/**
  * Status codes returned by fallible calls.
  */
 enum UlmStatus {
@@ -96,6 +185,11 @@ typedef int32_t UlmStatus;
  * Opaque engine handle.
  */
 typedef struct UlmEngine UlmEngine;
+
+/**
+ * Opaque loaded skin.
+ */
+typedef struct UlmSkin UlmSkin;
 
 /**
  * Create an engine. Tries the default output device, then falls back to headless.
@@ -221,5 +315,235 @@ uintptr_t ulm_engine_spectrum(struct UlmEngine *engine, float *out, uintptr_t ba
  * Render `frames` of stereo audio into `out` (length `frames * 2`). Headless use.
  */
 uintptr_t ulm_engine_render(struct UlmEngine *engine, float *out, uintptr_t frames);
+
+/**
+ * Current volume in `0.0..=1.0`.
+ */
+float ulm_engine_volume(const struct UlmEngine *engine);
+
+/**
+ * Whether shuffle is on.
+ */
+bool ulm_engine_shuffle(const struct UlmEngine *engine);
+
+/**
+ * Current repeat mode.
+ */
+UlmRepeatMode ulm_engine_repeat(const struct UlmEngine *engine);
+
+/**
+ * Cycle Off → All → One → Off. Returns the new mode.
+ */
+UlmRepeatMode ulm_engine_cycle_repeat(struct UlmEngine *engine);
+
+/**
+ * Current ReplayGain mode.
+ */
+UlmReplayGainMode ulm_engine_replaygain(const struct UlmEngine *engine);
+
+/**
+ * Whether the equalizer is enabled.
+ */
+bool ulm_engine_eq_enabled(const struct UlmEngine *engine);
+
+/**
+ * Preamp in dB.
+ */
+float ulm_engine_preamp_db(const struct UlmEngine *engine);
+
+/**
+ * Gain of one EQ band in dB. Returns 0 if the band is out of range.
+ */
+float ulm_engine_eq_band(const struct UlmEngine *engine, uint32_t band);
+
+/**
+ * Enable or disable gapless hand-off.
+ */
+UlmStatus ulm_engine_set_gapless(struct UlmEngine *engine, bool enabled);
+
+/**
+ * Whether gapless hand-off is enabled.
+ */
+bool ulm_engine_gapless(const struct UlmEngine *engine);
+
+/**
+ * Whether a real output device is active.
+ */
+bool ulm_engine_device_active(const struct UlmEngine *engine);
+
+/**
+ * Mix sample rate in Hz.
+ */
+uint32_t ulm_engine_sample_rate(const struct UlmEngine *engine);
+
+/**
+ * Copy the current display title. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_engine_title(const struct UlmEngine *engine, char *out, uintptr_t cap);
+
+/**
+ * Copy the current artist tag, or empty. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_engine_artist(const struct UlmEngine *engine, char *out, uintptr_t cap);
+
+/**
+ * Copy the current codec name. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_engine_codec(const struct UlmEngine *engine, char *out, uintptr_t cap);
+
+/**
+ * Copy the current track path. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_engine_path(const struct UlmEngine *engine, char *out, uintptr_t cap);
+
+/**
+ * Source sample rate of the current track, or 0.
+ */
+uint32_t ulm_engine_track_sample_rate(const struct UlmEngine *engine);
+
+/**
+ * Channel count of the current track, or 0.
+ */
+uint32_t ulm_engine_track_channels(const struct UlmEngine *engine);
+
+/**
+ * Number of tracks in the queue.
+ */
+uintptr_t ulm_engine_playlist_len(const struct UlmEngine *engine);
+
+/**
+ * File-order index of the current track, or `-1`.
+ */
+int32_t ulm_engine_playlist_current(const struct UlmEngine *engine);
+
+/**
+ * Copy a queue entry title. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_engine_playlist_title(const struct UlmEngine *engine,
+                                    uintptr_t index,
+                                    char *out,
+                                    uintptr_t cap);
+
+/**
+ * Copy a queue entry path. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_engine_playlist_path(const struct UlmEngine *engine,
+                                   uintptr_t index,
+                                   char *out,
+                                   uintptr_t cap);
+
+/**
+ * Duration of a queue entry in seconds, or negative if unknown.
+ */
+double ulm_engine_playlist_duration(const struct UlmEngine *engine, uintptr_t index);
+
+/**
+ * Append an audio file or playlist to the queue.
+ */
+UlmStatus ulm_engine_playlist_add(struct UlmEngine *engine, const char *path);
+
+/**
+ * Remove a queue entry by file-order index.
+ */
+UlmStatus ulm_engine_playlist_remove(struct UlmEngine *engine, uintptr_t index);
+
+/**
+ * Clear the queue and stop.
+ */
+UlmStatus ulm_engine_playlist_clear(struct UlmEngine *engine);
+
+/**
+ * Select a queue entry and start playing it.
+ */
+UlmStatus ulm_engine_playlist_play_index(struct UlmEngine *engine, uintptr_t index);
+
+/**
+ * Write up to `count` oscilloscope samples in `-1.0..=1.0`. Returns the number written.
+ */
+uintptr_t ulm_engine_oscilloscope(struct UlmEngine *engine, float *out, uintptr_t count);
+
+/**
+ * Load a `.wsz`, `.ulmskin`, or directory containing `skin.toml`.
+ *
+ * Returns null on failure. Inspect no global error; callers should treat
+ * null as "could not load".
+ */
+struct UlmSkin *ulm_skin_load(const char *path);
+
+/**
+ * Destroy a skin created by [`ulm_skin_load`].
+ */
+void ulm_skin_destroy(struct UlmSkin *skin);
+
+/**
+ * Last skin error, or null.
+ */
+const char *ulm_skin_last_error(const struct UlmSkin *skin);
+
+/**
+ * Copy the skin display name. Returns bytes written excluding NUL.
+ */
+uintptr_t ulm_skin_name(const struct UlmSkin *skin, char *out, uintptr_t cap);
+
+/**
+ * `0` original, `1` classic, `-1` if `skin` is null.
+ */
+int32_t ulm_skin_kind(const struct UlmSkin *skin);
+
+/**
+ * Write RGB for `token` into `out_rgb` (3 bytes). Returns false on failure.
+ */
+bool ulm_skin_token_rgb(const struct UlmSkin *skin, UlmSkinToken token, uint8_t *out_rgb);
+
+/**
+ * Write a visualizer colour (`index` 0..24) into `out_rgb`.
+ */
+bool ulm_skin_vis_rgb(const struct UlmSkin *skin, uint32_t index, uint8_t *out_rgb);
+
+/**
+ * Whether a classic sprite sheet is present (`main.bmp`, `cbuttons.bmp`, …).
+ */
+bool ulm_skin_has_sprite(const struct UlmSkin *skin, const char *name);
+
+/**
+ * Sprite width, or 0.
+ */
+uint32_t ulm_skin_sprite_width(const struct UlmSkin *skin, const char *name);
+
+/**
+ * Sprite height, or 0.
+ */
+uint32_t ulm_skin_sprite_height(const struct UlmSkin *skin, const char *name);
+
+/**
+ * Copy sprite RGBA into `out`. `cap` is the byte capacity. Returns bytes copied.
+ */
+uintptr_t ulm_skin_copy_sprite(const struct UlmSkin *skin,
+                               const char *name,
+                               uint8_t *out,
+                               uintptr_t cap);
+
+/**
+ * Rasterise a compact window. Writes width/height and copies RGBA into `out`.
+ *
+ * `playlist_rows` is a newline-separated list of display titles.
+ * Returns the number of RGBA bytes written, or 0 on failure.
+ */
+uintptr_t ulm_skin_render(const struct UlmSkin *skin,
+                          UlmRenderTarget target,
+                          UlmScale scale,
+                          const char *title,
+                          const char *elapsed,
+                          const char *duration,
+                          const float *spectrum,
+                          uintptr_t spectrum_len,
+                          const float *eq_db,
+                          uintptr_t eq_len,
+                          const char *playlist_rows,
+                          uint32_t selected,
+                          uint8_t *out,
+                          uintptr_t cap,
+                          uint32_t *out_width,
+                          uint32_t *out_height);
 
 #endif  /* ULM_H */

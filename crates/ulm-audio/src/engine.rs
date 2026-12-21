@@ -56,6 +56,7 @@ struct Shared {
     output_rate: u32,
     pending_src: Vec<f32>,
     current_info: Option<TrackInfo>,
+    gapless: bool,
 }
 
 /// Thread-safe playback engine. The output callback and the control API
@@ -96,6 +97,7 @@ impl Engine {
             output_rate,
             pending_src: Vec::new(),
             current_info: None,
+            gapless: true,
         }));
 
         let output = if try_device {
@@ -247,6 +249,129 @@ impl Engine {
         self.lock().playlist.current().map(|t| t.path.clone())
     }
 
+    /// Display title for the current track: tags, then playlist title, then stem.
+    pub fn current_title(&self) -> String {
+        let s = self.lock();
+        if let Some(info) = s.current_info.as_ref() {
+            if let Some(title) = info.title.as_ref().filter(|t| !t.is_empty()) {
+                if let Some(artist) = info.artist.as_ref().filter(|a| !a.is_empty()) {
+                    return format!("{title}  -  {artist}");
+                }
+                return title.clone();
+            }
+        }
+        s.playlist
+            .current()
+            .map(|t| t.display_title())
+            .unwrap_or_else(|| "ULM".into())
+    }
+
+    /// Number of tracks in the queue.
+    pub fn playlist_len(&self) -> usize {
+        self.lock().playlist.len()
+    }
+
+    /// File-order index of the current track.
+    pub fn current_index(&self) -> Option<usize> {
+        self.lock().playlist.current_index()
+    }
+
+    /// Display title of a queue entry.
+    pub fn playlist_title(&self, index: usize) -> Option<String> {
+        self.lock()
+            .playlist
+            .tracks()
+            .get(index)
+            .map(|t| t.display_title())
+    }
+
+    /// Path of a queue entry.
+    pub fn playlist_path(&self, index: usize) -> Option<PathBuf> {
+        self.lock()
+            .playlist
+            .tracks()
+            .get(index)
+            .map(|t| t.path.clone())
+    }
+
+    /// Duration of a queue entry, if known.
+    pub fn playlist_duration(&self, index: usize) -> Option<f64> {
+        self.lock()
+            .playlist
+            .tracks()
+            .get(index)
+            .and_then(|t| t.duration_secs)
+    }
+
+    /// Append audio files. Cues the first track when the queue was empty.
+    pub fn append_paths(&self, paths: &[PathBuf]) -> Result<usize, EngineError> {
+        let mut s = self.lock();
+        let was_empty = s.playlist.is_empty();
+        for path in paths {
+            s.playlist.push(Track::from_path(path));
+        }
+        if was_empty && !s.playlist.is_empty() {
+            cue_current(&mut s)?;
+            s.state = PlaybackState::Stopped;
+        } else {
+            s.next = None;
+            prefetch_next(&mut s);
+        }
+        Ok(paths.len())
+    }
+
+    /// Append every track from `playlist`.
+    pub fn append_playlist(&self, playlist: Playlist) -> Result<usize, EngineError> {
+        let paths: Vec<PathBuf> = playlist.tracks().iter().map(|t| t.path.clone()).collect();
+        self.append_paths(&paths)
+    }
+
+    /// Remove a queue entry by file-order index.
+    pub fn remove_index(&self, index: usize) -> Result<(), EngineError> {
+        let mut s = self.lock();
+        let current = s.playlist.current_index();
+        let playing = s.state;
+        if s.playlist.remove(index).is_none() {
+            return Err(EngineError::Message("playlist index out of range".into()));
+        }
+        s.next = None;
+        if current == Some(index) {
+            cue_current(&mut s)?;
+            if s.decoder.is_none() {
+                s.state = PlaybackState::Stopped;
+            } else {
+                s.state = playing;
+            }
+        } else {
+            prefetch_next(&mut s);
+        }
+        Ok(())
+    }
+
+    /// Clear the queue and stop.
+    pub fn clear_playlist(&self) {
+        let mut s = self.lock();
+        s.playlist.clear();
+        s.decoder = None;
+        s.next = None;
+        s.current_info = None;
+        s.pending_src.clear();
+        s.state = PlaybackState::Stopped;
+    }
+
+    /// Select a queue entry and start playing it.
+    pub fn play_index(&self, index: usize) -> Result<(), EngineError> {
+        let mut s = self.lock();
+        if !s.playlist.select(index) {
+            return Err(EngineError::Message("playlist index out of range".into()));
+        }
+        cue_current(&mut s)?;
+        if s.decoder.is_some() {
+            s.state = PlaybackState::Playing;
+        }
+        Ok(())
+    }
+
     /// Set linear volume in `0.0..=1.0`.
     pub fn set_volume(&self, volume: f32) {
         self.lock().volume = volume.clamp(0.0, 1.0);
@@ -280,12 +405,44 @@ impl Engine {
         prefetch_next(&mut s);
     }
 
+    /// Whether shuffle is on.
+    pub fn shuffle(&self) -> bool {
+        self.lock().playlist.shuffle()
+    }
+
     /// Repeat mode.
     pub fn set_repeat(&self, repeat: RepeatMode) {
         let mut s = self.lock();
         s.playlist.set_repeat(repeat);
         s.next = None;
         prefetch_next(&mut s);
+    }
+
+    /// Current repeat mode.
+    pub fn repeat(&self) -> RepeatMode {
+        self.lock().playlist.repeat()
+    }
+
+    /// Cycle Off → All → One → Off.
+    pub fn cycle_repeat(&self) -> RepeatMode {
+        let mut s = self.lock();
+        let mode = s.playlist.cycle_repeat();
+        s.next = None;
+        prefetch_next(&mut s);
+        mode
+    }
+
+    /// Enable or disable gapless hand-off to the next queued track.
+    pub fn set_gapless(&self, enabled: bool) {
+        let mut s = self.lock();
+        s.gapless = enabled;
+        s.next = None;
+        prefetch_next(&mut s);
+    }
+
+    /// Whether gapless hand-off is enabled.
+    pub fn gapless(&self) -> bool {
+        self.lock().gapless
     }
 
     /// Copy spectrum bars in `0.0..=1.0`.
@@ -360,7 +517,7 @@ fn cue_current(s: &mut Shared) -> Result<(), EngineError> {
 }
 
 fn prefetch_next(s: &mut Shared) {
-    if s.next.is_some() {
+    if !s.gapless || s.next.is_some() {
         return;
     }
     if let Some(track) = s.playlist.peek_next_auto() {
