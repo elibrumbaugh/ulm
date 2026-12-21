@@ -7,6 +7,7 @@ members = [
     "crates/ulm-ffi",
     "crates/ulm-skin",
     "crates/ulm-cli",
+    "windows",
 ]
 
 [workspace.package]

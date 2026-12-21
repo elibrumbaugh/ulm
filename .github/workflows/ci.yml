@@ -40,3 +40,14 @@ jobs:
           swift test --package-path macos
           macos/scripts/build-app.sh debug
           macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot /tmp/ulm-macos-renders
+
+  windows-shell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Build Ulm.exe, test, and verify the icon
+        shell: pwsh
+        run: windows/scripts/build-windows.ps1

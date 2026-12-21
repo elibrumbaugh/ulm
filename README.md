@@ -11,8 +11,8 @@ vermilion reserved for Play. **Ulm Studio (Charcoal)** is the dark sibling.
 
 ![Ulm Studio Bone and Charcoal towers](docs/renders/macos/hero-pair-2x.png)
 
-This repository is the shared Rust core plus the v1 macOS AppKit shell.
-A Windows shell comes next. Linux and mobile are later.
+This repository is the shared Rust core, the v1 macOS AppKit shell, and the
+v1 Windows Win32 shell. Linux and mobile are later.
 
 ## What works today
 
@@ -25,6 +25,7 @@ A Windows shell comes next. Linux and mobile are later.
 - Headless PNG proofs of the three compact windows
 - C ABI for native shells
 - macOS AppKit shell with Main, EQ, Playlist, and Settings
+- Windows Win32 shell (`Ulm.exe`) with the same tower, DPI scaling, and SMTC companion mode
 
 Ulm does not bundle classic skins, third-party skins, or any commercial
 player artwork.
@@ -33,9 +34,9 @@ player artwork.
 
 ```mermaid
 flowchart LR
-  subgraph shells["Native shells — planned"]
+  subgraph shells["Native shells"]
     mac["macOS AppKit"]
-    win["Windows Win32 / WinUI"]
+    win["Windows Win32"]
   end
   ffi["ulm-ffi\nC ABI"]
   audio["ulm-audio\nSymphonia + cpal"]
@@ -79,6 +80,13 @@ open macos/dist/Ulm.app
 
 # Refresh AppKit proofs, including the stacked towers
 macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
+
+# Windows shell
+windows/scripts/build-windows.ps1
+./target/release/Ulm.exe
+
+# Windows tower proof (also runs on Linux)
+cargo run -p ulm-windows -- --snapshot docs/renders/windows
 ```
 
 Headless mode never opens an audio device. Device output uses cpal 0.15 and
@@ -110,6 +118,10 @@ macOS AppKit proofs:
 - [`docs/renders/macos/tower-charcoal-2x.png`](docs/renders/macos/tower-charcoal-2x.png)
 - [`docs/renders/macos/hero-pair-2x.png`](docs/renders/macos/hero-pair-2x.png)
 - [`docs/renders/macos/icon-preview.png`](docs/renders/macos/icon-preview.png)
+
+Windows Win32 proof:
+
+- [`docs/renders/windows/ulm-windows-preview.png`](docs/renders/windows/ulm-windows-preview.png)
 
 ## Skins
 
