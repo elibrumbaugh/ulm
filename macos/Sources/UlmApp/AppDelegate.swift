@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsModel: SettingsModel?
     var timer: Timer?
     var keyMonitor: Any?
+    let nowPlaying = NowPlayingBridge()
+    var appearanceObserver: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -46,6 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         installMenu()
         installKeys()
+        nowPlaying.install(controller: controller)
+        appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            self?.controller.applyAutoAppearanceIfNeeded()
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             self?.tick()
         }
@@ -78,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if controller.engine.state == .playing {
             playlistWC.chrome.needsDisplay = true
         }
+        nowPlaying.publish()
     }
 
     private func redraw() {
@@ -86,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         eqWC.chrome.needsDisplay = true
         playlistWC.chrome.needsDisplay = true
         settingsModel?.reload()
+        nowPlaying.publish()
         if let error = controller.lastError {
             mainWC.window?.title = error
         }
@@ -199,11 +207,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenu.addItem(withTitle: "Equalizer", action: #selector(toggleEq), keyEquivalent: "2")
         viewMenu.addItem(withTitle: "Playlist", action: #selector(togglePlaylist), keyEquivalent: "3")
         viewMenu.addItem(withTitle: "Toggle 2× Scale", action: #selector(toggleScale), keyEquivalent: "d")
+        viewMenu.addItem(NSMenuItem.separator())
+        let appearanceItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
+        let appearanceMenu = NSMenu(title: "Appearance")
+        appearanceMenu.addItem(withTitle: "Ulm Studio (Bone)", action: #selector(useBone), keyEquivalent: "")
+        appearanceMenu.addItem(withTitle: "Ulm Studio (Charcoal)", action: #selector(useCharcoal), keyEquivalent: "")
+        appearanceMenu.addItem(withTitle: "Auto (Match macOS)", action: #selector(useAutoAppearance), keyEquivalent: "")
+        appearanceMenu.addItem(NSMenuItem.separator())
+        appearanceMenu.addItem(withTitle: "Load .wsz / ulm-skin…", action: #selector(loadSkin), keyEquivalent: "")
+        appearanceItem.submenu = appearanceMenu
+        viewMenu.addItem(appearanceItem)
         viewItem.submenu = viewMenu
 
         NSApp.mainMenu = menu
         NSApp.mainMenu?.items.forEach { item in
-            item.submenu?.items.forEach { $0.target = self }
+            item.submenu?.items.forEach { menuItem in
+                menuItem.target = self
+                menuItem.submenu?.items.forEach { $0.target = self }
+            }
         }
         appMenu.items.first?.target = NSApp
         appMenu.items.last?.target = NSApp
@@ -282,6 +303,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.toggleScale()
     }
 
+    @objc func useBone() {
+        controller.applyAppearance(.bone)
+    }
+
+    @objc func useCharcoal() {
+        controller.applyAppearance(.charcoal)
+    }
+
+    @objc func useAutoAppearance() {
+        controller.applyAppearance(.auto)
+    }
+
     @objc func openSettings() {
         if settingsWindow == nil {
             let model = SettingsModel(player: controller)
@@ -294,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 420, height: 560))
+            window.setContentSize(NSSize(width: 420, height: 620))
             settingsWindow = window
         }
         settingsModel?.reload()

@@ -298,20 +298,26 @@ public final class UlmSkinHandle: @unchecked Sendable {
     }
 }
 
-/// Locate the bundled Ulm Studio skin from the repo, the app bundle, or cwd.
-public func defaultStudioSkinPath() -> String {
+/// Locate a bundled Ulm Studio skin from the repo, the app bundle, or cwd.
+public func studioSkinPath(dark: Bool) -> String {
+    let folder = dark ? "ulm-studio-dark" : "ulm-studio"
     var candidates: [String] = []
-    if let resource = Bundle.main.resourceURL?.appendingPathComponent("skins/ulm-studio").path {
+    if let resource = Bundle.main.resourceURL?.appendingPathComponent("skins/\(folder)").path {
         candidates.append(resource)
     }
     candidates.append(
         Bundle.main.bundleURL.deletingLastPathComponent()
-            .appendingPathComponent("skins/ulm-studio").path
+            .appendingPathComponent("skins/\(folder)").path
     )
-    candidates.append(FileManager.default.currentDirectoryPath + "/skins/ulm-studio")
-    candidates.append(FileManager.default.currentDirectoryPath + "/../skins/ulm-studio")
+    candidates.append(FileManager.default.currentDirectoryPath + "/skins/\(folder)")
+    candidates.append(FileManager.default.currentDirectoryPath + "/../skins/\(folder)")
     for path in candidates where FileManager.default.fileExists(atPath: path + "/skin.toml") {
         return path
     }
-    return "skins/ulm-studio"
+    return "skins/\(folder)"
+}
+
+/// Locate the bundled Ulm Studio bone skin from the repo, the app bundle, or cwd.
+public func defaultStudioSkinPath() -> String {
+    studioSkinPath(dark: false)
 }

@@ -142,10 +142,10 @@ fn draw_original_main(skin: &Skin, demo: &DemoState) -> Canvas {
 
     c.fill_round_rect(8, 18, 259, 36, p.vis_bg);
     c.stroke_round_rect(8, 18, 259, 36, p.frame);
-    c.text(16, 21, &demo.elapsed, p.canvas);
+    c.text(16, 21, &demo.elapsed, p.vis_fg);
     c.text(52, 23, &format!("/ {}", demo.duration), p.tertiary);
     draw_spectrum(&mut c, 16, 38, 92, 12, demo, p.vis_fg, p.accent);
-    c.text(116, 22, &clip_text(&demo.title, 24), p.canvas);
+    c.text(116, 22, &clip_text(&demo.title, 24), p.vis_fg);
     c.text(116, 36, "LOCAL LOSSLESS", p.tertiary);
 
     c.fill_rect(8, 63, 259, 2, p.line);
@@ -238,6 +238,9 @@ fn draw_original_playlist(skin: &Skin, demo: &DemoState) -> Canvas {
         } else {
             c.text(16, y + 2, row, pl.normal);
         }
+        let duration = ["00:12", "03:42", "03:18", "02:25", "01:27"][i.min(4)];
+        let dw = text_width(duration) as i32;
+        c.text(259 - dw, y + 2, duration, p.tertiary);
     }
 
     c.fill_rect(1, 92, 273, 23, p.panel);
@@ -572,6 +575,23 @@ mod tests {
         let c2 = render_player(&skin, RenderTarget::Main, Scale::X2, &demo);
         assert_eq!((c1.width, c1.height), (275, 116));
         assert_eq!((c2.width, c2.height), (550, 232));
+    }
+
+    #[test]
+    fn charcoal_skin_keeps_vermilion_play() {
+        let skin =
+            skin_from_toml(include_str!("../../../skins/ulm-studio-dark/skin.toml")).unwrap();
+        assert_eq!(skin.meta.name, "Ulm Studio (Charcoal)");
+        assert_eq!(
+            skin.palette.canvas,
+            crate::model::Rgb::new(0x1A, 0x1A, 0x19)
+        );
+        assert_eq!(
+            skin.palette.accent,
+            crate::model::Rgb::new(0xD9, 0x4E, 0x1F)
+        );
+        let canvas = render_player(&skin, RenderTarget::Main, Scale::X1, &DemoState::default());
+        assert_eq!((canvas.width, canvas.height), (275, 116));
     }
 
     #[test]

@@ -17,14 +17,22 @@ struct SettingsView: View {
                     model.applyScale(value)
                 }
             }
-            section("SKIN") {
+            section("APPEARANCE") {
+                Picker("Skin", selection: $model.appearance) {
+                    Text("Ulm Studio (Bone)").tag("bone")
+                    Text("Ulm Studio (Charcoal)").tag("charcoal")
+                    Text("Auto (Match macOS)").tag("auto")
+                    Text("Custom").tag("custom")
+                }
+                .onChange(of: model.appearance) { _, value in
+                    model.applyAppearance(value)
+                }
                 HStack(spacing: RamsTokens.grid8) {
                     Text(model.skinName)
                         .font(.system(size: 13))
                         .foregroundStyle(RamsTokens.ink)
                     Spacer()
-                    Button("Ulm Studio") { model.loadStudio() }
-                    Button("Choose…") { model.chooseSkin() }
+                    Button("Load .wsz / ulm-skin…") { model.chooseSkin() }
                 }
             }
             section("PLAYBACK") {
@@ -63,7 +71,7 @@ struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(RamsTokens.grid12 * 2)
-        .frame(width: 420, height: 560)
+        .frame(width: 420, height: 620)
         .background(RamsTokens.boneSurface)
     }
 
@@ -100,6 +108,7 @@ struct SettingsView: View {
 final class SettingsModel: ObservableObject {
     @Published var scale: Int
     @Published var skinName: String
+    @Published var appearance: String
     @Published var replayGain: Int
     @Published var gapless: Bool
     @Published var outputInfo: String
@@ -123,6 +132,7 @@ final class SettingsModel: ObservableObject {
         self.player = player
         scale = player.scale.rawValue
         skinName = player.palette.name
+        appearance = player.appearance.rawValue
         replayGain = Int(player.engine.replayGain)
         gapless = player.engine.gapless
         outputInfo = Self.describeOutput(player)
@@ -132,6 +142,7 @@ final class SettingsModel: ObservableObject {
         guard let player else { return }
         scale = player.scale.rawValue
         skinName = player.palette.name
+        appearance = player.appearance.rawValue
         replayGain = Int(player.engine.replayGain)
         gapless = player.engine.gapless
         outputInfo = Self.describeOutput(player)
@@ -152,8 +163,9 @@ final class SettingsModel: ObservableObject {
         player?.engine.gapless = value
     }
 
-    func loadStudio() {
-        _ = player?.loadSkin(path: defaultStudioSkinPath())
+    func applyAppearance(_ value: String) {
+        guard let mode = StudioAppearance(rawValue: value) else { return }
+        player?.applyAppearance(mode)
         reload()
     }
 

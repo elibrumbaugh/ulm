@@ -196,6 +196,62 @@ public func dockedRect(parent: LogicalRect, child: LogicalRect, edge: DockEdge) 
     }
 }
 
+/// Visual edges of a compact window that sit flush against another window.
+public struct DockedEdges: Equatable, Sendable {
+    public var top: Bool
+    public var bottom: Bool
+    public var left: Bool
+    public var right: Bool
+
+    public static let none = DockedEdges()
+
+    public init(top: Bool = false, bottom: Bool = false, left: Bool = false, right: Bool = false) {
+        self.top = top
+        self.bottom = bottom
+        self.left = left
+        self.right = right
+    }
+
+    public var isEmpty: Bool { !top && !bottom && !left && !right }
+}
+
+/// Detect which visual edges of `rect` sit flush against `others`.
+///
+/// `yUp` is true for AppKit window frames (origin bottom-left). Snap uses the
+/// same 10 pt threshold as `dockEdgeIfSnapped`.
+public func dockedEdges(
+    of rect: LogicalRect,
+    among others: [LogicalRect],
+    threshold: Double = CompactMetrics.snapThreshold,
+    yUp: Bool = true
+) -> DockedEdges {
+    var edges = DockedEdges()
+    for other in others {
+        let overlapX = min(rect.maxX, other.maxX) - max(rect.minX, other.minX)
+        let overlapY = min(rect.maxY, other.maxY) - max(rect.minY, other.minY)
+        if overlapY > 0 {
+            if abs(rect.minX - other.maxX) <= threshold {
+                edges.left = true
+            }
+            if abs(rect.maxX - other.minX) <= threshold {
+                edges.right = true
+            }
+        }
+        if overlapX > 0 {
+            let minTouchesOtherMax = abs(rect.minY - other.maxY) <= threshold
+            let maxTouchesOtherMin = abs(rect.maxY - other.minY) <= threshold
+            if yUp {
+                if minTouchesOtherMax { edges.bottom = true }
+                if maxTouchesOtherMin { edges.top = true }
+            } else {
+                if minTouchesOtherMax { edges.top = true }
+                if maxTouchesOtherMin { edges.bottom = true }
+            }
+        }
+    }
+    return edges
+}
+
 /// Windows that should follow `leader` through the dock graph.
 public func dockFollowers(
     of leader: CompactWindowID,

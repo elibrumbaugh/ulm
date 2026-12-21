@@ -7,7 +7,9 @@ footprint, and instant startup.
 
 The name refers to the Ulm School of Design. The default skin, **Ulm Studio**,
 is an original Rams-minded layout: bone faceplate, charcoal instruments,
-vermilion reserved for Play.
+vermilion reserved for Play. **Ulm Studio (Charcoal)** is the dark sibling.
+
+![Ulm Studio Bone and Charcoal towers](docs/renders/macos/hero-pair-2x.png)
 
 This repository is the shared Rust core plus the v1 macOS AppKit shell.
 A Windows shell comes next. Linux and mobile are later.
@@ -74,6 +76,9 @@ cargo run -p ulm-cli -- render --skin skins/ulm-studio --out docs/renders
 # macOS shell
 macos/scripts/build-app.sh
 open macos/dist/Ulm.app
+
+# Refresh AppKit proofs, including the stacked towers
+macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
 ```
 
 Headless mode never opens an audio device. Device output uses cpal 0.15 and
@@ -101,11 +106,16 @@ macOS AppKit proofs:
 - [`docs/renders/macos/playlist.png`](docs/renders/macos/playlist.png)
 - [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
 - [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
+- [`docs/renders/macos/tower-bone-2x.png`](docs/renders/macos/tower-bone-2x.png)
+- [`docs/renders/macos/tower-charcoal-2x.png`](docs/renders/macos/tower-charcoal-2x.png)
+- [`docs/renders/macos/hero-pair-2x.png`](docs/renders/macos/hero-pair-2x.png)
+- [`docs/renders/macos/icon-preview.png`](docs/renders/macos/icon-preview.png)
 
 ## Skins
 
 - Original format: [`docs/original-skin-format.md`](docs/original-skin-format.md)
 - Default skin: [`skins/ulm-studio/skin.toml`](skins/ulm-studio/skin.toml)
+- Charcoal sibling: [`skins/ulm-studio-dark/skin.toml`](skins/ulm-studio-dark/skin.toml)
 - Classic `.wsz` files are loaded only from paths the user provides
 - Design skills: `compact-player-design`, `cross-platform-windowing`,
   `dieter-rams-swiftui`, `original-skin-format`, `classic-skin-format`

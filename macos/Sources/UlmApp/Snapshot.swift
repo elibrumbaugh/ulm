@@ -40,8 +40,14 @@ enum Snapshot {
 
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 560)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 620)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
+
+        try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
+        try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
+        try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
+        controller.applyAppearance(.bone)
+        controller.scale = .one
     }
 
     private static func seedDemo(_ controller: PlayerController) {
@@ -50,9 +56,10 @@ enum Snapshot {
                 .appendingPathComponent("ulm-snap-\(ProcessInfo.processInfo.processIdentifier)")
             try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
             let titles = ["study-no-4", "grid-and-measure", "warm-grey", "ten-bands", "shade-mode"]
+            let lengths = [12.0, 222.0, 198.0, 145.0, 87.0]
             for (i, name) in titles.enumerated() {
                 let url = tmp.appendingPathComponent("\(name).wav")
-                try? writeTone(url, frequency: 220 + Double(i) * 110)
+                try? writeTone(url, frequency: 220 + Double(i) * 110, seconds: lengths[i])
                 _ = controller.engine.playlistAdd(url.path)
             }
             _ = controller.engine.playlistPlay(index: 0)
@@ -76,15 +83,101 @@ enum Snapshot {
         }
         try data.write(to: url)
     }
+
+    private static func writeTower(controller: PlayerController, dark: Bool, to url: URL) throws {
+        controller.applyAppearance(dark ? .charcoal : .bone)
+        controller.scale = .two
+        let tower = try renderTower(controller: controller)
+        let pad: CGFloat = 96
+        let canvas = NSImage(size: NSSize(width: tower.size.width + pad * 2, height: tower.size.height + pad * 2))
+        canvas.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: canvas.size).fill()
+        tower.draw(at: NSPoint(x: pad, y: pad), from: .zero, operation: .copy, fraction: 1)
+        canvas.unlockFocus()
+        try writeImage(canvas, to: url)
+    }
+
+    private static func writeHeroPair(controller: PlayerController, to url: URL) throws {
+        controller.scale = .two
+        controller.applyAppearance(.bone)
+        let bone = try renderTower(controller: controller)
+        controller.applyAppearance(.charcoal)
+        let charcoal = try renderTower(controller: controller)
+        let pad: CGFloat = 96
+        let gap: CGFloat = 72
+        let size = NSSize(
+            width: pad * 2 + bone.size.width + gap + charcoal.size.width,
+            height: pad * 2 + max(bone.size.height, charcoal.size.height)
+        )
+        let canvas = NSImage(size: size)
+        canvas.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: size).fill()
+        bone.draw(at: NSPoint(x: pad, y: pad), from: .zero, operation: .copy, fraction: 1)
+        charcoal.draw(
+            at: NSPoint(x: pad + bone.size.width + gap, y: pad),
+            from: .zero,
+            operation: .copy,
+            fraction: 1
+        )
+        canvas.unlockFocus()
+        try writeImage(canvas, to: url)
+    }
+
+    private static func renderTower(controller: PlayerController) throws -> NSImage {
+        let scale = CGFloat(controller.scale.rawValue)
+        let size = NSSize(width: 275 * scale, height: 116 * scale)
+        let main = MainPlayerView(controller: controller)
+        let eq = EqualizerView(controller: controller)
+        let playlist = PlaylistView(controller: controller)
+        main.docked = DockedEdges(bottom: true)
+        eq.docked = DockedEdges(top: true, bottom: true)
+        playlist.docked = DockedEdges(top: true)
+        let mainImage = try image(of: main, size: size)
+        let eqImage = try image(of: eq, size: size)
+        let playlistImage = try image(of: playlist, size: size)
+        let tower = NSImage(size: NSSize(width: size.width, height: size.height * 3))
+        tower.lockFocus()
+        // AppKit y-up: playlist at the bottom, main at the top.
+        playlistImage.draw(at: .zero, from: .zero, operation: .copy, fraction: 1)
+        eqImage.draw(at: NSPoint(x: 0, y: size.height), from: .zero, operation: .copy, fraction: 1)
+        mainImage.draw(at: NSPoint(x: 0, y: size.height * 2), from: .zero, operation: .copy, fraction: 1)
+        tower.unlockFocus()
+        return tower
+    }
+
+    private static func image(of view: NSView, size: NSSize) throws -> NSImage {
+        view.frame = NSRect(origin: .zero, size: size)
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw SnapshotError.captureFailed
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    private static func writeImage(_ image: NSImage, to url: URL) throws {
+        guard
+            let tiff = image.tiffRepresentation,
+            let rep = NSBitmapImageRep(data: tiff),
+            let data = rep.representation(using: .png, properties: [:])
+        else {
+            throw SnapshotError.captureFailed
+        }
+        try data.write(to: url)
+    }
 }
 
 enum SnapshotError: Error {
     case captureFailed
 }
 
-private func writeTone(_ url: URL, frequency: Double) throws {
+private func writeTone(_ url: URL, frequency: Double, seconds: Double = 12) throws {
     let sampleRate: Int32 = 22050
-    let frames = 22050 * 12
+    let frames = Int(22050 * seconds)
     var data = Data()
     func append32(_ value: Int32) {
         var v = value.littleEndian

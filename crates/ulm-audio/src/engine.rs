@@ -140,7 +140,7 @@ impl Engine {
     pub fn load_file(&self, path: impl AsRef<Path>) -> Result<TrackInfo, EngineError> {
         let path = path.as_ref();
         let mut playlist = Playlist::new();
-        playlist.push(Track::from_path(path));
+        playlist.push(enrich_track(Track::from_path(path)));
         self.load_playlist(playlist)?;
         self.current_info()
             .ok_or_else(|| EngineError::Message("failed to load file".into()))
@@ -149,7 +149,7 @@ impl Engine {
     /// Load a playlist and cue the first track.
     pub fn load_playlist(&self, playlist: Playlist) -> Result<(), EngineError> {
         let mut s = self.lock();
-        s.playlist = playlist;
+        s.playlist = enrich_playlist(playlist);
         s.next = None;
         s.pending_src.clear();
         cue_current(&mut s)?;
@@ -308,7 +308,7 @@ impl Engine {
         let mut s = self.lock();
         let was_empty = s.playlist.is_empty();
         for path in paths {
-            s.playlist.push(Track::from_path(path));
+            s.playlist.push(enrich_track(Track::from_path(path)));
         }
         if was_empty && !s.playlist.is_empty() {
             cue_current(&mut s)?;
@@ -320,10 +320,22 @@ impl Engine {
         Ok(paths.len())
     }
 
-    /// Append every track from `playlist`.
+    /// Append every track from `playlist`, keeping titles and durations.
     pub fn append_playlist(&self, playlist: Playlist) -> Result<usize, EngineError> {
-        let paths: Vec<PathBuf> = playlist.tracks().iter().map(|t| t.path.clone()).collect();
-        self.append_paths(&paths)
+        let mut s = self.lock();
+        let was_empty = s.playlist.is_empty();
+        let count = playlist.len();
+        for track in playlist.tracks() {
+            s.playlist.push(enrich_track(track.clone()));
+        }
+        if was_empty && !s.playlist.is_empty() {
+            cue_current(&mut s)?;
+            s.state = PlaybackState::Stopped;
+        } else {
+            s.next = None;
+            prefetch_next(&mut s);
+        }
+        Ok(count)
     }
 
     /// Remove a queue entry by file-order index.
@@ -495,6 +507,38 @@ impl Default for Engine {
     fn default() -> Self {
         Self::new_headless().expect("headless engine")
     }
+}
+
+fn enrich_track(mut track: Track) -> Track {
+    if track.duration_secs.is_some() && track.title.is_some() {
+        return track;
+    }
+    if let Ok(decoder) = Decoder::open(&track.path) {
+        let info = decoder.info();
+        if track.duration_secs.is_none() {
+            track.duration_secs = info.duration_secs;
+        }
+        if track.title.is_none() {
+            track.title = info.title.clone();
+        }
+    }
+    track
+}
+
+fn enrich_playlist(playlist: Playlist) -> Playlist {
+    let shuffle = playlist.shuffle();
+    let repeat = playlist.repeat();
+    let current = playlist.current_index();
+    let mut out = Playlist::new();
+    for track in playlist.tracks() {
+        out.push(enrich_track(track.clone()));
+    }
+    out.set_shuffle(shuffle);
+    out.set_repeat(repeat);
+    if let Some(index) = current {
+        out.select(index);
+    }
+    out
 }
 
 fn cue_current(s: &mut Shared) -> Result<(), EngineError> {
@@ -689,5 +733,19 @@ mod tests {
         let engine = Engine::new().unwrap();
         // Either a device opened or we fell back; both are success.
         let _ = engine.device_active();
+    }
+
+    #[test]
+    fn append_paths_probes_track_duration() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tone.wav");
+        write_sine_wav(&path, 22_050, 1.5, 330.0).unwrap();
+        let engine = Engine::new_headless().unwrap();
+        engine.append_paths(&[path]).unwrap();
+        let duration = engine.playlist_duration(0).expect("probed duration");
+        assert!(
+            (duration - 1.5).abs() < 0.05,
+            "expected ~1.5s, got {duration}"
+        );
     }
 }

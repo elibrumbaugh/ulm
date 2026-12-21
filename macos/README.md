@@ -8,7 +8,9 @@ The shell:
 - Snaps and docks those windows, including shade mode
 - Integer-scales 1× / 2× with nearest-neighbour filtering
 - Drives playback through `ulm-ffi` (`crates/ulm-ffi/include/ulm.h`)
-- Loads the bundled Ulm Studio skin, or a user-supplied `.wsz` / `ulm-skin` path
+- Loads Ulm Studio (Bone), Ulm Studio (Charcoal), Auto appearance, or a user-supplied `.wsz` / `ulm-skin` path
+- Collapses docked window borders into a single 0.5 pt seam
+- Publishes Now Playing info and handles hardware media keys
 
 ## Build
 

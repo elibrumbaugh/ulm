@@ -1,0 +1,48 @@
+# Ulm Studio (Charcoal) — sibling of the default bone skin.
+# Matte dark anodized chassis, recessed instrument aperture, vermilion Play.
+# No third-party artwork.
+
+format = "ulm-skin"
+version = "0.1"
+
+[meta]
+name = "Ulm Studio (Charcoal)"
+author = "Ulm"
+description = "Dark sibling of Ulm Studio. Charcoal chassis, deep aperture, vermilion Play."
+
+[metrics]
+main_width = 275
+main_height = 116
+eq_width = 275
+eq_height = 116
+playlist_width = 275
+playlist_height = 116
+scale = "integer"
+
+[palette]
+canvas = "#1A1A19"
+panel = "#141413"
+ink = "#F3F1EC"
+muted = "#9E9A92"
+line = "#2E2E2B"
+accent = "#D94E1F"
+ok = "#2F7D57"
+vis_bg = "#0C0C0B"
+frame = "#2E2E2B"
+tertiary = "#6E6A63"
+key = "#262624"
+key_line = "#383835"
+pressed = "#1E1E1C"
+vis_fg = "#E8E4DC"
+amber = "#D94E1F"
+
+[playlist]
+normal = "#9E9A92"
+current = "#F3F1EC"
+normal_bg = "#0C0C0B"
+selected_bg = "#2A2A28"
+font = "Ulm Sans"
+
+[type]
+face = "system"
+tracking = 0.4

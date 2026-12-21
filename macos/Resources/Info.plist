@@ -6,6 +6,8 @@
 	<string>en</string>
 	<key>CFBundleExecutable</key>
 	<string>Ulm</string>
+	<key>CFBundleIconFile</key>
+	<string>Ulm</string>
 	<key>CFBundleIdentifier</key>
 	<string>design.ulm.player</string>
 	<key>CFBundleInfoDictionaryVersion</key>

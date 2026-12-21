@@ -7,11 +7,20 @@ let audioExtensions: Set<String> = ["mp3", "flac", "aac", "m4a", "ogg", "wav", "
 let playlistExtensions: Set<String> = ["m3u", "m3u8", "pls"]
 let skinExtensions: Set<String> = ["wsz", "ulmskin", "zip"]
 
+/// Built-in Ulm Studio appearance, plus a user-supplied skin.
+enum StudioAppearance: String, CaseIterable {
+    case bone
+    case charcoal
+    case auto
+    case custom
+}
+
 /// Owns the engine, skin, and compact window state.
 final class PlayerController {
     let engine: UlmEngineHandle
     var palette: SkinPalette
     var skinPath: String
+    var appearance: StudioAppearance = .bone
     var scale: IntegerScale
     var visOscilloscope = false
     var showRemaining = false
@@ -55,9 +64,39 @@ final class PlayerController {
         }
         palette = loaded
         skinPath = path
+        if path == studioSkinPath(dark: false) || path.hasSuffix("/ulm-studio") {
+            appearance = .bone
+        } else if path == studioSkinPath(dark: true) || path.hasSuffix("/ulm-studio-dark") {
+            appearance = .charcoal
+        } else {
+            appearance = .custom
+        }
         lastError = nil
         refresh()
         return true
+    }
+
+    func applyAppearance(_ mode: StudioAppearance) {
+        appearance = mode
+        switch mode {
+        case .bone:
+            _ = loadSkin(path: studioSkinPath(dark: false))
+            appearance = .bone
+        case .charcoal:
+            _ = loadSkin(path: studioSkinPath(dark: true))
+            appearance = .charcoal
+        case .auto:
+            let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            _ = loadSkin(path: studioSkinPath(dark: dark))
+            appearance = .auto
+        case .custom:
+            break
+        }
+    }
+
+    func applyAutoAppearanceIfNeeded() {
+        guard appearance == .auto else { return }
+        applyAppearance(.auto)
     }
 
     func openPaths(_ urls: [URL], append: Bool) {

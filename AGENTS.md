@@ -27,6 +27,7 @@ v1 macOS AppKit shell under `macos/`. The Windows shell is still planned.
 | `crates/ulm-ffi` | C ABI; header in `include/ulm.h` |
 | `crates/ulm-cli` | `ulm` binary |
 | `skins/ulm-studio` | Original default skin |
+| `skins/ulm-studio-dark` | Charcoal sibling of Ulm Studio |
 | `docs/renders` | Committed PNG proofs |
 
 ## Commands

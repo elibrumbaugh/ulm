@@ -45,4 +45,31 @@ final class WindowGeometryTests: XCTestCase {
         XCTAssertEqual(snappedPlaylistHeight(140), 141)
         XCTAssertEqual(snappedPlaylistHeight(150), 141)
     }
+
+    func testDockedEdgesDetectVerticalTower() {
+        // AppKit y-up: Main sits above EQ, EQ sits above Playlist.
+        let main = LogicalRect(x: 40, y: 232, width: 275, height: 116)
+        let eq = LogicalRect(x: 40, y: 116, width: 275, height: 116)
+        let playlist = LogicalRect(x: 42, y: 0, width: 275, height: 116)
+
+        let mainEdges = dockedEdges(of: main, among: [eq, playlist])
+        XCTAssertFalse(mainEdges.top)
+        XCTAssertTrue(mainEdges.bottom)
+        XCTAssertFalse(mainEdges.left)
+        XCTAssertFalse(mainEdges.right)
+
+        let eqEdges = dockedEdges(of: eq, among: [main, playlist])
+        XCTAssertTrue(eqEdges.top)
+        XCTAssertTrue(eqEdges.bottom)
+
+        let playlistEdges = dockedEdges(of: playlist, among: [main, eq])
+        XCTAssertTrue(playlistEdges.top)
+        XCTAssertFalse(playlistEdges.bottom)
+    }
+
+    func testDockedEdgesIgnoreDistantWindows() {
+        let main = LogicalRect(x: 0, y: 200, width: 275, height: 116)
+        let other = LogicalRect(x: 400, y: 0, width: 275, height: 116)
+        XCTAssertEqual(dockedEdges(of: main, among: [other]), .none)
+    }
 }

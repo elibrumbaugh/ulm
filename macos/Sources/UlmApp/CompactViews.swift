@@ -5,7 +5,10 @@ import UlmCore
 class CompactChromeView: NSView {
     unowned let controller: PlayerController
     var pressed: String?
+    var hovered: String?
+    var docked = DockedEdges.none
     var onAction: ((String) -> Void)?
+    private var tracking: NSTrackingArea?
 
     init(controller: PlayerController) {
         self.controller = controller
@@ -76,10 +79,63 @@ class CompactChromeView: NSView {
 
     func hairline() -> CGFloat { studio ? max(0.5, 0.5 * scale) : 1 }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let next = hoverTarget(logicalPoint(from: event))
+        if next != hovered {
+            hovered = next
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hovered != nil {
+            hovered = nil
+            needsDisplay = true
+        }
+    }
+
+    func hoverTarget(_ pt: NSPoint) -> String? { nil }
+
     func drawChassis(height: CGFloat) {
         let p = controller.palette
-        fill(R(0, 0, 275, height), p.canvas)
-        stroke(R(0, 0, 275, height), studio ? p.frame : p.ink, width: hairline())
+        let rect = R(0, 0, 275, height)
+        fill(rect, p.canvas)
+        let color = studio ? p.frame : p.ink
+        let w = hairline()
+        color.setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = w
+        let inset = w / 2
+        // Skip the top hairline when docked above; the window above owns the seam.
+        if !docked.top {
+            path.move(to: NSPoint(x: rect.minX + inset, y: rect.minY + inset))
+            path.line(to: NSPoint(x: rect.maxX - inset, y: rect.minY + inset))
+        }
+        // Always draw the bottom edge: a docked bottom becomes the single 0.5 pt seam.
+        path.move(to: NSPoint(x: rect.minX + inset, y: rect.maxY - inset))
+        path.line(to: NSPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        if !docked.left {
+            path.move(to: NSPoint(x: rect.minX + inset, y: rect.minY + inset))
+            path.line(to: NSPoint(x: rect.minX + inset, y: rect.maxY - inset))
+        }
+        path.move(to: NSPoint(x: rect.maxX - inset, y: rect.minY + inset))
+        path.line(to: NSPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        path.stroke()
         if height > 14 {
             p.line.setFill()
             R(1, 14, 273, studio ? 0.5 : 1).fill()
@@ -97,8 +153,7 @@ class CompactChromeView: NSView {
     }
 
     func drawPerforation() {
-        let color = NSColor(srgbRed: 206 / 255, green: 201 / 255, blue: 191 / 255, alpha: 1)
-        color.setFill()
+        controller.palette.line.setFill()
         for row in 0..<2 {
             for col in 0..<14 {
                 let x = S(168 + CGFloat(col) * 3)
@@ -125,23 +180,30 @@ class CompactChromeView: NSView {
 
     func drawKey(_ id: String, rect: NSRect, label: String, active: Bool, play: Bool = false) {
         let p = controller.palette
-        let scaled = R(rect.minX, rect.minY, rect.width, rect.height)
+        var scaled = R(rect.minX, rect.minY, rect.width, rect.height)
         let pressedNow = pressed == id
+        let hoveredNow = hovered == id && !pressedNow
+        if pressedNow {
+            scaled = scaled.insetBy(dx: hairline(), dy: hairline())
+        }
         let radius = studio ? S(2.5) : 0
         let bg: NSColor
         let fg: NSColor
         if play {
             bg = pressedNow ? p.pressed : p.accent
-            fg = p.canvas
+            fg = pressedNow ? p.ink : p.canvas
         } else if pressedNow {
             bg = p.pressed
             fg = p.ink
         } else if active {
             bg = p.ink
             fg = p.canvas
+        } else if hoveredNow {
+            bg = p.pressed
+            fg = p.ink
         } else {
             bg = studio ? p.key : p.panel
-            fg = studio ? NSColor(srgbRed: 43 / 255, green: 42 / 255, blue: 39 / 255, alpha: 1) : p.ink
+            fg = p.ink
         }
         if studio {
             fillRound(scaled, bg, radius: radius)
@@ -157,9 +219,9 @@ class CompactChromeView: NSView {
     func drawAperture(_ rect: NSRect, radius: CGFloat = 3) {
         let p = controller.palette
         if studio {
-            fillRound(rect, NSColor(srgbRed: 17 / 255, green: 17 / 255, blue: 17 / 255, alpha: 1), radius: S(radius))
-            strokeRound(rect, NSColor(srgbRed: 6 / 255, green: 6 / 255, blue: 6 / 255, alpha: 1), radius: S(radius), width: hairline())
-            NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.55).setFill()
+            fillRound(rect, p.visBg, radius: S(radius))
+            strokeRound(rect, p.frame, radius: S(radius), width: hairline())
+            p.line.withAlphaComponent(0.55).setFill()
             NSRect(x: rect.minX + S(2), y: rect.maxY, width: rect.width - S(4), height: hairline()).fill()
         } else {
             fill(rect, p.visBg)
@@ -206,23 +268,20 @@ final class MainPlayerView: CompactChromeView {
         NSGraphicsContext.current?.saveGraphicsState()
         NSBezierPath(roundedRect: aperture.insetBy(dx: S(1), dy: S(1)), xRadius: S(3), yRadius: S(3)).addClip()
 
-        let bone = NSColor(srgbRed: 243 / 255, green: 241 / 255, blue: 236 / 255, alpha: 1)
-        let durationInk = NSColor(srgbRed: 115 / 255, green: 112 / 255, blue: 105 / 255, alpha: 1)
-        let specInk = NSColor(srgbRed: 132 / 255, green: 128 / 255, blue: 120 / 255, alpha: 1)
-        StudioType.draw(timeLabel(model), at: NSPoint(x: S(16), y: S(21)), color: bone, size: S(14), weight: .medium, digits: true)
+        StudioType.draw(timeLabel(model), at: NSPoint(x: S(16), y: S(21)), color: p.visFg, size: S(14), weight: .medium, digits: true)
         let duration = model.durationSecs.map(formatClock) ?? "--:--"
-        StudioType.draw("/ \(duration)", at: NSPoint(x: S(64), y: S(26)), color: durationInk, size: S(8), digits: true)
+        StudioType.draw("/ \(duration)", at: NSPoint(x: S(64), y: S(26)), color: p.tertiary, size: S(8), digits: true)
         drawVisualizer(in: R(16, 38, 92, 12))
 
         let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(140), size: S(10), weight: .medium)
-        StudioType.draw(title, at: NSPoint(x: S(116), y: S(22)), color: bone, size: S(10), weight: .medium)
-        StudioType.draw(metadataLine(), at: NSPoint(x: S(116), y: S(36)), color: specInk, size: S(7.5), digits: true)
+        StudioType.draw(title, at: NSPoint(x: S(116), y: S(22)), color: p.visFg, size: S(10), weight: .medium)
+        StudioType.draw(metadataLine(), at: NSPoint(x: S(116), y: S(36)), color: p.tertiary, size: S(7.5), digits: true)
         NSGraphicsContext.current?.restoreGraphicsState()
 
         drawSeek(model)
 
         fill(R(0, 73, 275, 43), p.panel)
-        NSColor(srgbRed: 212 / 255, green: 207 / 255, blue: 197 / 255, alpha: 1).setFill()
+        p.line.setFill()
         R(1, 73, 273, 0.5).fill()
 
         drawTransport(model)
@@ -338,18 +397,18 @@ final class MainPlayerView: CompactChromeView {
         let p = controller.palette
         if studio {
             let rail = R(8, 63, 259, 2)
-            fill(rail, NSColor(srgbRed: 214 / 255, green: 209 / 255, blue: 199 / 255, alpha: 1))
+            fill(rail, p.line)
             let duration = max(model.durationSecs ?? 0, 0.001)
             let t = CGFloat(min(max(model.positionSecs / duration, 0), 1))
-            fill(NSRect(x: rail.minX, y: rail.minY, width: rail.width * t, height: rail.height), NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1))
-            NSColor(srgbRed: 197 / 255, green: 192 / 255, blue: 182 / 255, alpha: 1).setFill()
+            fill(NSRect(x: rail.minX, y: rail.minY, width: rail.width * t, height: rail.height), p.ink)
+            p.muted.setFill()
             for mark in [0.0, 0.25, 0.5, 0.75, 1.0] {
                 let x = rail.minX + rail.width * CGFloat(mark)
                 NSRect(x: x, y: rail.maxY + S(1), width: hairline(), height: S(1.5)).fill()
             }
             let knob = NSRect(x: rail.minX + (rail.width - S(6)) * t, y: S(60), width: S(6), height: S(10))
-            fillRound(knob, NSColor(srgbRed: 247 / 255, green: 245 / 255, blue: 240 / 255, alpha: 1), radius: S(1.5))
-            strokeRound(knob, NSColor(srgbRed: 184 / 255, green: 178 / 255, blue: 167 / 255, alpha: 1), radius: S(1.5), width: hairline())
+            fillRound(knob, p.key, radius: S(1.5))
+            strokeRound(knob, p.keyLine, radius: S(1.5), width: hairline())
             fill(NSRect(x: knob.midX - S(0.5), y: knob.minY + S(2), width: S(1), height: S(6)), p.accent)
             return
         }
@@ -375,8 +434,12 @@ final class MainPlayerView: CompactChromeView {
     private func transportButton(_ id: String, x: CGFloat, kind: Icon, play: Bool, active: Bool) {
         let p = controller.palette
         let y: CGFloat = studio ? 77 : 80
-        let rect = R(x, y, 24, 16)
+        var rect = R(x, y, 24, 16)
         let pressedNow = pressed == id
+        let hoveredNow = hovered == id && !pressedNow
+        if pressedNow {
+            rect = rect.insetBy(dx: hairline(), dy: hairline())
+        }
         let bg: NSColor
         let ink: NSColor
         if play {
@@ -388,6 +451,9 @@ final class MainPlayerView: CompactChromeView {
         } else if active {
             bg = p.ink
             ink = p.canvas
+        } else if hoveredNow {
+            bg = p.pressed
+            ink = p.ink
         } else {
             bg = studio ? p.key : p.panel
             ink = p.ink
@@ -432,17 +498,16 @@ final class MainPlayerView: CompactChromeView {
     private func drawVolume(_ model: TransportModel) {
         let p = controller.palette
         if studio {
-            let ink = NSColor(srgbRed: 110 / 255, green: 106 / 255, blue: 99 / 255, alpha: 1)
-            StudioType.draw("VOL", at: NSPoint(x: S(156), y: S(76)), color: ink, size: S(6.5), weight: .medium, tracking: S(0.6))
+            StudioType.draw("VOL", at: NSPoint(x: S(156), y: S(76)), color: p.muted, size: S(6.5), weight: .medium, tracking: S(0.6))
             let pct = "\(Int((model.volume * 100).rounded()))%"
-            StudioType.drawRight(pct, right: S(267), y: S(76), color: ink, size: S(6.5), digits: true)
+            StudioType.drawRight(pct, right: S(267), y: S(76), color: p.muted, size: S(6.5), digits: true)
             let rail = R(156, 88, 111, 2)
-            fill(rail, NSColor(srgbRed: 214 / 255, green: 209 / 255, blue: 199 / 255, alpha: 1))
-            fill(NSRect(x: rail.minX, y: rail.minY, width: rail.width * CGFloat(model.volume), height: rail.height), NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1))
+            fill(rail, p.line)
+            fill(NSRect(x: rail.minX, y: rail.minY, width: rail.width * CGFloat(model.volume), height: rail.height), p.ink)
             let knob = NSRect(x: rail.minX + (rail.width - S(5)) * CGFloat(model.volume), y: S(84.5), width: S(5), height: S(9))
-            fillRound(knob, NSColor(srgbRed: 247 / 255, green: 245 / 255, blue: 240 / 255, alpha: 1), radius: S(1.5))
+            fillRound(knob, p.key, radius: S(1.5))
             strokeRound(knob, p.keyLine, radius: S(1.5), width: hairline())
-            fill(NSRect(x: knob.midX - S(0.5), y: knob.minY + S(2), width: S(1), height: S(5)), NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1))
+            fill(NSRect(x: knob.midX - S(0.5), y: knob.minY + S(2), width: S(1), height: S(5)), p.ink)
             return
         }
         PixelFont.draw("VOL", at: NSPoint(x: 154, y: 78), color: p.muted, size: 7)
@@ -489,6 +554,10 @@ final class MainPlayerView: CompactChromeView {
         default:
             onAction?(id)
         }
+    }
+
+    override func hoverTarget(_ pt: NSPoint) -> String? {
+        hitTarget(pt)
     }
 
     private func hitTarget(_ pt: NSPoint) -> String? {
@@ -573,10 +642,9 @@ final class EqualizerView: CompactChromeView {
         var values = [controller.engine.preampDb]
         for i in 0..<10 { values.append(controller.engine.eqBand(i)) }
         if studio {
-            let mark = NSColor(srgbRed: 140 / 255, green: 135 / 255, blue: 126 / 255, alpha: 1)
-            StudioType.draw("+12", at: NSPoint(x: S(6), y: S(20)), color: mark, size: S(6), digits: true)
-            StudioType.draw("0", at: NSPoint(x: S(10), y: S(50)), color: mark, size: S(6), digits: true)
-            StudioType.draw("-12", at: NSPoint(x: S(6), y: S(80)), color: mark, size: S(6), digits: true)
+            StudioType.draw("+12", at: NSPoint(x: S(6), y: S(20)), color: p.tertiary, size: S(6), digits: true)
+            StudioType.draw("0", at: NSPoint(x: S(10), y: S(50)), color: p.tertiary, size: S(6), digits: true)
+            StudioType.draw("-12", at: NSPoint(x: S(6), y: S(80)), color: p.tertiary, size: S(6), digits: true)
         }
         p.line.setFill()
         R(studio ? 28 : 12, 54, studio ? 239 : 252, studio ? 0.5 : 1).fill()
@@ -604,8 +672,8 @@ final class EqualizerView: CompactChromeView {
         let t = CGFloat((db + 12) / 24).clamped(to: 0...1)
         let knob = R(x, 22 + (1 - t) * 56, 14, 8)
         if studio {
-            fillRound(knob, NSColor(srgbRed: 247 / 255, green: 245 / 255, blue: 240 / 255, alpha: 1), radius: S(2))
-            strokeRound(knob, NSColor(srgbRed: 184 / 255, green: 178 / 255, blue: 167 / 255, alpha: 1), radius: S(2), width: hairline())
+            fillRound(knob, p.key, radius: S(2))
+            strokeRound(knob, p.keyLine, radius: S(2), width: hairline())
             fill(NSRect(x: knob.minX + S(2), y: knob.midY - S(0.6), width: S(10), height: S(1.25)), preamp ? p.accent : p.ink)
         } else {
             fill(knob, p.ink)
@@ -625,6 +693,14 @@ final class EqualizerView: CompactChromeView {
             else { path.line(to: NSPoint(x: x, y: y)) }
         }
         path.stroke()
+    }
+
+    override func hoverTarget(_ pt: NSPoint) -> String? {
+        if hit(pt, NSRect(x: 148, y: 2.5, width: 22, height: 9)) { return "eqon" }
+        if hit(pt, NSRect(x: 174, y: 2.5, width: 42, height: 9)) { return "preset" }
+        if hit(pt, NSRect(x: studio ? 241 : 236, y: 2.5, width: studio ? 12 : 16, height: 9)) { return "shade" }
+        if hit(pt, NSRect(x: studio ? 255 : 254, y: 2.5, width: studio ? 12 : 16, height: 9)) { return "close" }
+        return nil
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -713,23 +789,36 @@ final class PlaylistView: CompactChromeView {
                 let selected = i == (model.selectedIndex ?? -1)
                 let current = i == (model.currentIndex ?? -1)
                 if current, studio {
-                    fill(R(10, y, 255, 12), NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 26 / 255, alpha: 1))
+                    fill(R(10, y, 255, 12), p.playlistSelected)
                     fill(R(10, y + 1, 2, 10), p.accent)
                 } else if selected {
                     fill(R(10, y, 255, 12), p.playlistSelected)
                 }
                 if studio, i + 1 < min(visible, model.rows.count) {
-                    NSColor(srgbRed: 31 / 255, green: 31 / 255, blue: 29 / 255, alpha: 1).setFill()
+                    p.line.setFill()
                     R(12, y + 12, 251, 0.5).fill()
                 }
                 let color = selected || current ? p.playlistCurrent : p.playlistNormal
                 if studio {
                     StudioType.draw(String(format: "%d", i + 1), at: NSPoint(x: S(16), y: S(y + 1.5)), color: color, size: S(9), digits: true)
-                    let title = StudioType.ellipsize(model.rows[i].title, maxWidth: S(180), size: S(9))
-                    StudioType.draw(title, at: NSPoint(x: S(32), y: S(y + 1.5)), color: color, size: S(9))
+                    let durationText: String
                     if let duration = model.rows[i].durationSecs, duration >= 0 {
-                        StudioType.drawRight(formatClock(duration), right: S(259), y: S(y + 1.5), color: color, size: S(8), digits: true)
+                        durationText = formatClock(duration)
+                    } else {
+                        durationText = "—"
                     }
+                    let durationWidth = StudioType.width(durationText, size: S(8), digits: true)
+                    let titleMax = S(259) - S(32) - durationWidth - S(10)
+                    let title = StudioType.ellipsize(model.rows[i].title, maxWidth: titleMax, size: S(9))
+                    StudioType.draw(title, at: NSPoint(x: S(32), y: S(y + 1.5)), color: color, size: S(9))
+                    StudioType.drawRight(
+                        durationText,
+                        right: S(259),
+                        y: S(y + 1.5),
+                        color: p.tertiary,
+                        size: S(8),
+                        digits: true
+                    )
                 } else {
                     PixelFont.draw("\(i + 1)  \(model.rows[i].title)", at: NSPoint(x: 12, y: y + 2), color: color, size: 7)
                 }
@@ -754,6 +843,18 @@ final class PlaylistView: CompactChromeView {
         }
     }
 
+    override func hoverTarget(_ pt: NSPoint) -> String? {
+        if hit(pt, NSRect(x: studio ? 241 : 236, y: 2.5, width: studio ? 12 : 16, height: 9)) { return "shade" }
+        if hit(pt, NSRect(x: studio ? 255 : 254, y: 2.5, width: studio ? 12 : 16, height: 9)) { return "close" }
+        if controller.playlistShaded { return nil }
+        let height = controller.playlistHeight
+        let keyW: CGFloat = studio ? 32 : 28
+        if hit(pt, NSRect(x: 8, y: height - 18, width: keyW, height: 13)) { return "add" }
+        if hit(pt, NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: 13)) { return "rem" }
+        if hit(pt, NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: 13)) { return "clear" }
+        return nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         let pt = logicalPoint(from: event)
         if pt.y <= 14 {
@@ -765,9 +866,30 @@ final class PlaylistView: CompactChromeView {
         if controller.playlistShaded { return }
         let height = controller.playlistHeight
         let keyW: CGFloat = studio ? 32 : 28
-        if hit(pt, NSRect(x: 8, y: height - 18, width: keyW, height: 13)) { onAction?("add"); return }
-        if hit(pt, NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: 13)) { onAction?("rem"); return }
-        if hit(pt, NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: 13)) { onAction?("clear"); return }
+        if hit(pt, NSRect(x: 8, y: height - 18, width: keyW, height: 13)) {
+            pressed = "add"
+            needsDisplay = true
+            onAction?("add")
+            pressed = nil
+            needsDisplay = true
+            return
+        }
+        if hit(pt, NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: 13)) {
+            pressed = "rem"
+            needsDisplay = true
+            onAction?("rem")
+            pressed = nil
+            needsDisplay = true
+            return
+        }
+        if hit(pt, NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: 13)) {
+            pressed = "clear"
+            needsDisplay = true
+            onAction?("clear")
+            pressed = nil
+            needsDisplay = true
+            return
+        }
         if pt.y >= 18, pt.y <= height - 24 {
             let index = Int((pt.y - 20) / CompactMetrics.playlistRow)
             if controller.model.rows.indices.contains(index) {

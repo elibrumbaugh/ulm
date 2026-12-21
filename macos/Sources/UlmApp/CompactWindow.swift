@@ -28,6 +28,7 @@ final class CompactWindowController: NSWindowController, NSWindowDelegate {
         panel.isOpaque = false
         panel.hasShadow = false
         panel.collectionBehavior = [.fullScreenAuxiliary]
+        panel.acceptsMouseMovedEvents = true
         panel.contentView = chrome
         panel.delegate = nil
         super.init(window: panel)
@@ -150,6 +151,24 @@ final class DockingController {
                     links.append(DockLink(parent: ids[i], child: ids[j], edge: edge))
                 }
             }
+        }
+        refreshDockedEdges()
+    }
+
+    func refreshDockedEdges() {
+        for (id, wc) in windows {
+            let others = windows.compactMap { key, other -> LogicalRect? in
+                guard key != id, other.window?.isVisible == true, let frame = other.window?.frame else {
+                    return nil
+                }
+                return LogicalRect(frame)
+            }
+            if let frame = wc.window?.frame, wc.window?.isVisible == true {
+                wc.chrome.docked = dockedEdges(of: LogicalRect(frame), among: others)
+            } else {
+                wc.chrome.docked = .none
+            }
+            wc.chrome.needsDisplay = true
         }
     }
 

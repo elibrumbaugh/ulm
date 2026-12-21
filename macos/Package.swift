@@ -20,6 +20,7 @@ let ulmLink: [LinkerSetting] = [
     .linkedFramework("AppKit"),
     .linkedFramework("SwiftUI"),
     .linkedFramework("UniformTypeIdentifiers"),
+    .linkedFramework("MediaPlayer"),
 ]
 
 let package = Package(

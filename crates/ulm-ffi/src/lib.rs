@@ -884,6 +884,11 @@ mod tests {
                 UlmStatus::UlmStatusOk
             );
             assert_eq!(ulm_engine_playlist_len(engine), 2);
+            let duration = ulm_engine_playlist_duration(engine, 0);
+            assert!(
+                (duration - 0.2).abs() < 0.05,
+                "expected probed duration, got {duration}"
+            );
 
             let mut title = [0i8; 64];
             assert!(ulm_engine_title(engine, title.as_mut_ptr(), title.len()) > 0);
