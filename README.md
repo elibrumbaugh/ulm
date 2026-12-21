@@ -1,3 +1,97 @@
-# New repo
+# Ulm
 
-This repo was created by a Cursor cloud agent.
+Ulm is an original, open-source, cross-platform local music player. It takes
+the compact-player idea seriously: a small main window, a 10-band equalizer,
+a playlist editor, visualizers, skins, keyboard-first control, a tiny
+footprint, and instant startup.
+
+The name refers to the Ulm School of Design. The default skin, **Ulm Studio**,
+is an original Rams-minded layout: warm greys, honest controls, orange and
+green used only as functional signals.
+
+This repository is the foundation: a shared Rust core. Native shells come
+next — AppKit on macOS (SwiftUI only for settings) and Win32 or WinUI on
+Windows. Linux and mobile are later.
+
+## What works today
+
+- Decode MP3, FLAC, AAC/M4A, Ogg Vorbis, and WAV
+- Headless playback with the EQ on, plus spectrum printing
+- 10-band EQ with preamp and factory presets
+- m3u / m3u8 / pls playlists, shuffle, and repeat
+- Classic `.wsz` parsing from files **you** supply
+- Original `ulm-skin` format and the Ulm Studio default skin
+- Headless PNG proofs of the three compact windows
+- C ABI for the future shells
+
+Ulm does not bundle classic skins, third-party skins, or any commercial
+player artwork.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph shells["Native shells — planned"]
+    mac["macOS AppKit"]
+    win["Windows Win32 / WinUI"]
+  end
+  ffi["ulm-ffi\nC ABI"]
+  audio["ulm-audio\nSymphonia + cpal"]
+  dsp["ulm-dsp\nEQ + analysis"]
+  playlist["ulm-playlist"]
+  skin["ulm-skin"]
+  cli["ulm-cli"]
+
+  mac --> ffi
+  win --> ffi
+  ffi --> audio
+  audio --> dsp
+  audio --> playlist
+  cli --> audio
+  cli --> skin
+```
+
+| Crate | Role |
+| --- | --- |
+| `ulm-dsp` | 10-band EQ, presets, spectrum, oscilloscope |
+| `ulm-playlist` | Playlist model and parsers |
+| `ulm-audio` | Decode, ReplayGain, gapless hand-off, seek, output |
+| `ulm-skin` | Skin model, `.wsz` parser, original format, renderer |
+| `ulm-ffi` | C ABI and generated header |
+| `ulm-cli` | `ulm play`, `ulm render`, `ulm tone` |
+
+## Build
+
+```bash
+# Linux needs ALSA headers to compile cpal. Runtime without a device is fine.
+sudo apt-get install -y libasound2-dev pkg-config
+
+cargo test --workspace
+cargo run -p ulm-cli -- tone /tmp/ulm-tone.wav
+cargo run -p ulm-cli -- play /tmp/ulm-tone.wav --headless --preset Rock
+cargo run -p ulm-cli -- render --skin skins/ulm-studio --out docs/renders
+```
+
+Headless mode never opens an audio device. Device output uses cpal 0.15 and
+falls back to a silent sink when no device is present.
+
+## Renders
+
+Proofs of Ulm Studio at classic compact size:
+
+- [`docs/renders/main-1x.png`](docs/renders/main-1x.png)
+- [`docs/renders/main-2x.png`](docs/renders/main-2x.png)
+- [`docs/renders/eq-1x.png`](docs/renders/eq-1x.png)
+- [`docs/renders/eq-2x.png`](docs/renders/eq-2x.png)
+- [`docs/renders/playlist-1x.png`](docs/renders/playlist-1x.png)
+- [`docs/renders/playlist-2x.png`](docs/renders/playlist-2x.png)
+
+## Skins
+
+- Original format: [`docs/original-skin-format.md`](docs/original-skin-format.md)
+- Default skin: [`skins/ulm-studio/skin.toml`](skins/ulm-studio/skin.toml)
+- Classic `.wsz` files are loaded only from paths the user provides
+
+## License
+
+Dual-licensed under MIT or Apache-2.0.

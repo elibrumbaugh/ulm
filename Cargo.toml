@@ -6,6 +6,7 @@ members = [
     "crates/ulm-audio",
     "crates/ulm-ffi",
     "crates/ulm-skin",
+    "crates/ulm-cli",
 ]
 
 [workspace.package]
@@ -20,6 +21,6 @@ rust-version = "1.83"
 ulm-dsp = { path = "crates/ulm-dsp" }
 ulm-playlist = { path = "crates/ulm-playlist" }
 ulm-audio = { path = "crates/ulm-audio" }
-ulm-ffi = { path = "crates/ulm-ffi" }
 ulm-skin = { path = "crates/ulm-skin" }
 thiserror = "2"
+clap = { version = "4", features = ["derive"] }
