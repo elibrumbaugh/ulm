@@ -795,7 +795,7 @@ final class PlaylistView: CompactChromeView {
                     fill(R(10, y, 255, 12), p.playlistSelected)
                 }
                 if studio, i + 1 < min(visible, model.rows.count) {
-                    p.line.setFill()
+                    NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1).setFill()
                     R(12, y + 12, 251, 0.5).fill()
                 }
                 let color = selected || current ? p.playlistCurrent : p.playlistNormal
@@ -835,7 +835,8 @@ final class PlaylistView: CompactChromeView {
         drawKey("add", rect: NSRect(x: 8, y: height - 18, width: keyW, height: keyH), label: "ADD", active: false)
         drawKey("rem", rect: NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: keyH), label: "REM", active: false)
         drawKey("clear", rect: NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: keyH), label: "CLR", active: false)
-        let total = model.durationSecs.map(formatClock) ?? "--:--"
+        let known = model.rows.compactMap(\.durationSecs).filter { $0 >= 0 }
+        let total = known.isEmpty ? "--:--" : formatClock(known.reduce(0, +))
         if studio {
             StudioType.drawRight(total, right: S(267), y: S(height - 16), color: p.ink, size: S(9), digits: true)
         } else {

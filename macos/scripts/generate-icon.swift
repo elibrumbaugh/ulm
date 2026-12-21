@@ -56,17 +56,23 @@ func drawIcon(size: Int) -> NSBitmapImageRep {
     aperturePath.lineWidth = max(1, s / 512)
     aperturePath.stroke()
 
+    NSGraphicsContext.current?.saveGraphicsState()
+    aperturePath.addClip()
     NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
     let bars = 9
     let gap = aperture.width * 0.035
     let barW = (aperture.width * 0.42 - gap * CGFloat(bars - 1)) / CGFloat(bars)
     let heights: [CGFloat] = [0.28, 0.46, 0.72, 0.54, 0.88, 0.40, 0.62, 0.34, 0.22]
+    let padY = aperture.height * 0.18
+    let maxBarH = aperture.height - padY * 2
+    let peak = heights.max() ?? 1
     for i in 0..<bars {
-        let h = aperture.height * heights[i]
+        let h = maxBarH * (heights[i] / peak)
         let x = aperture.minX + aperture.width * 0.08 + CGFloat(i) * (barW + gap)
-        let y = aperture.minY + aperture.height * 0.18
+        let y = aperture.minY + padY
         NSRect(x: x, y: y, width: barW, height: h).fill()
     }
+    NSGraphicsContext.current?.restoreGraphicsState()
 
     let play = NSBezierPath()
     let cx = aperture.minX + aperture.width * 0.74
