@@ -35,5 +35,49 @@ scale 1024 icon_512x512@2x.png
 
 iconutil -c icns "$ICONSET" -o "$OUT/Ulm.icns"
 mkdir -p "$ROOT/docs/renders/macos"
-sips -z 512 512 "$MASTER" --out "$ROOT/docs/renders/macos/icon-preview.png" >/dev/null
+python3 - "$MASTER" "$ROOT/docs/renders/macos/icon-preview.png" <<'PY'
+import sys
+from PIL import Image, ImageDraw, ImageFont
+
+master = Image.open(sys.argv[1]).convert("RGBA")
+out_path = sys.argv[2]
+sizes = [256, 128, 64, 32]
+pad = 28
+label_h = 28
+caption_h = 22
+row_h = label_h + 256 + caption_h + 18
+width = pad + sum(sizes) + pad * (len(sizes) + 1)
+height = pad + row_h * 2 + pad
+canvas = Image.new("RGBA", (width, height), (243, 241, 236, 255))
+draw = ImageDraw.Draw(canvas)
+try:
+    font = ImageFont.truetype("/System/Library/Fonts/SFNS.ttf", 13)
+except OSError:
+    font = ImageFont.load_default()
+
+rows = [
+    ("Light Dock", (236, 236, 241, 255), (60, 60, 67, 255)),
+    ("Dark Dock", (28, 28, 30, 255), (235, 235, 245, 255)),
+]
+for row, (title, bg, ink) in enumerate(rows):
+    y0 = pad + row * row_h
+    draw.rounded_rectangle(
+        (pad // 2, y0, width - pad // 2, y0 + row_h - 12),
+        radius=18,
+        fill=bg,
+    )
+    draw.text((pad, y0 + 8), title, fill=ink, font=font)
+    x = pad
+    for size in sizes:
+        icon = master.resize((size, size), Image.Resampling.LANCZOS)
+        top = y0 + label_h + (256 - size) // 2
+        canvas.alpha_composite(icon, (x, top))
+        label = f"{size}"
+        bbox = draw.textbbox((0, 0), label, font=font)
+        tw = bbox[2] - bbox[0]
+        draw.text((x + (size - tw) / 2, y0 + label_h + 256 + 2), label, fill=ink, font=font)
+        x += size + pad
+
+canvas.convert("RGB").save(out_path, "PNG")
+PY
 echo "Wrote $OUT/Ulm.icns"
