@@ -107,6 +107,8 @@ macOS AppKit proofs:
 - Original format: [`docs/original-skin-format.md`](docs/original-skin-format.md)
 - Default skin: [`skins/ulm-studio/skin.toml`](skins/ulm-studio/skin.toml)
 - Classic `.wsz` files are loaded only from paths the user provides
+- Design skills: `compact-player-design`, `cross-platform-windowing`,
+  `dieter-rams-swiftui`, `original-skin-format`, `classic-skin-format`
 
 ## License
 

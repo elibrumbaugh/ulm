@@ -5,7 +5,7 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: RamsTokens.grid12) {
             header
             section("WINDOW") {
                 Picker("Scale", selection: $model.scale) {
@@ -18,9 +18,10 @@ struct SettingsView: View {
                 }
             }
             section("SKIN") {
-                HStack {
+                HStack(spacing: RamsTokens.grid8) {
                     Text(model.skinName)
                         .font(.system(size: 13))
+                        .foregroundStyle(RamsTokens.ink)
                     Spacer()
                     Button("Ulm Studio") { model.loadStudio() }
                     Button("Choose…") { model.chooseSkin() }
@@ -41,18 +42,19 @@ struct SettingsView: View {
                     }
                 Text(model.outputInfo)
                     .font(.system(size: 12).monospacedDigit())
-                    .foregroundStyle(Color(white: 0.35))
+                    .foregroundStyle(RamsTokens.muted)
             }
             section("KEYBOARD") {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: RamsTokens.grid4) {
                     ForEach(SettingsModel.shortcuts, id: \.0) { row in
                         HStack {
                             Text(row.0)
                                 .font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(RamsTokens.ink)
                                 .frame(width: 92, alignment: .leading)
                             Text(row.1)
                                 .font(.system(size: 12))
-                                .foregroundStyle(Color(white: 0.28))
+                                .foregroundStyle(RamsTokens.muted)
                             Spacer()
                         }
                     }
@@ -60,33 +62,38 @@ struct SettingsView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(24)
+        .padding(RamsTokens.grid12 * 2)
         .frame(width: 420, height: 560)
-        .background(Color(red: 243 / 255, green: 241 / 255, blue: 236 / 255))
+        .background(RamsTokens.boneSurface)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: RamsTokens.grid4) {
             Text("Ulm")
                 .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(RamsTokens.ink)
             Text("Compact local player")
                 .font(.system(size: 12))
-                .foregroundStyle(Color(white: 0.38))
+                .foregroundStyle(RamsTokens.tertiary)
         }
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: RamsTokens.grid8) {
             Text(title)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color(white: 0.42))
-            content()
+                .tracking(0.8)
+                .foregroundStyle(RamsTokens.tertiary)
+            VStack(alignment: .leading, spacing: RamsTokens.grid8) {
+                content()
+            }
+            .padding(RamsTokens.grid12)
+            .background(RamsTokens.boneRecessed)
+            .overlay(
+                RoundedRectangle(cornerRadius: RamsTokens.grid8, style: .continuous)
+                    .stroke(RamsTokens.hairline, lineWidth: RamsTokens.hairlineWidth)
+            )
         }
-        .padding(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.black.opacity(0.18), lineWidth: 0.5)
-        )
     }
 }
 

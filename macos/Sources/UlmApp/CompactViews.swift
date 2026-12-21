@@ -23,7 +23,6 @@ class CompactChromeView: NSView {
     override var isOpaque: Bool { true }
 
     var studio: Bool { !controller.palette.isClassic }
-
     var scale: CGFloat { CGFloat(controller.scale.rawValue) }
 
     var logicalSize: NSSize {
@@ -81,7 +80,7 @@ class CompactChromeView: NSView {
         let p = controller.palette
         fill(R(0, 0, 275, height), p.canvas)
         stroke(R(0, 0, 275, height), studio ? p.frame : p.ink, width: hairline())
-        fill(R(1, 1, 273, 13), p.panel)
+        fill(R(1, 1, 273, 13), p.canvas)
         p.line.setFill()
         R(1, 14, 273, studio ? 0.5 : 1).fill()
     }
@@ -90,13 +89,7 @@ class CompactChromeView: NSView {
         drawKey(id, rect: NSRect(x: x, y: 2.5, width: 16, height: 9), label: label, active: false)
     }
 
-    func drawKey(
-        _ id: String,
-        rect: NSRect,
-        label: String,
-        active: Bool,
-        play: Bool = false
-    ) {
+    func drawKey(_ id: String, rect: NSRect, label: String, active: Bool, play: Bool = false) {
         let p = controller.palette
         let scaled = R(rect.minX, rect.minY, rect.width, rect.height)
         let pressedNow = pressed == id
@@ -126,6 +119,17 @@ class CompactChromeView: NSView {
             PixelFont.draw(label, at: NSPoint(x: scaled.minX + 2, y: scaled.minY + 1), color: fg, size: 7)
         }
     }
+
+    func drawAperture(_ rect: NSRect, radius: CGFloat = 2) {
+        let p = controller.palette
+        if studio {
+            fillRound(rect, p.visBg, radius: S(radius))
+            strokeRound(rect, p.frame, radius: S(radius), width: hairline())
+        } else {
+            fill(rect, p.visBg)
+            stroke(rect, p.line, width: 1)
+        }
+    }
 }
 
 final class MainPlayerView: CompactChromeView {
@@ -137,12 +141,66 @@ final class MainPlayerView: CompactChromeView {
     }
 
     override func drawLogical() {
+        if studio {
+            drawStudio()
+        } else {
+            drawClassic()
+        }
+    }
+
+    private func drawStudio() {
+        let p = controller.palette
+        let model = controller.model
+        let shaded = controller.mainShaded
+        let height: CGFloat = shaded ? 14 : 116
+        drawChassis(height: height)
+        StudioType.draw("ULM", at: NSPoint(x: S(8), y: S(3)), color: p.tertiary, size: S(8), weight: .semibold, tracking: S(0.8))
+        drawTitleKey("shade", x: 236, label: shaded ? "□" : "–")
+        drawTitleKey("close", x: 254, label: "×")
+
+        if shaded {
+            let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(140), size: S(8))
+            StudioType.draw(title, at: NSPoint(x: S(40), y: S(2.5)), color: p.ink, size: S(8))
+            StudioType.draw(timeLabel(model), at: NSPoint(x: S(188), y: S(2.5)), color: p.ink, size: S(8), digits: true)
+            return
+        }
+
+        let aperture = R(8, 18, 259, 40)
+        drawAperture(aperture, radius: 2)
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSBezierPath(roundedRect: aperture.insetBy(dx: S(1), dy: S(1)), xRadius: S(2), yRadius: S(2)).addClip()
+
+        StudioType.draw(timeLabel(model), at: NSPoint(x: S(16), y: S(22)), color: p.visFg, size: S(13), weight: .medium, digits: true)
+        let duration = model.durationSecs.map(formatClock) ?? "--:--"
+        StudioType.draw("/ \(duration)", at: NSPoint(x: S(62), y: S(26)), color: NSColor(srgbRed: 140 / 255, green: 135 / 255, blue: 126 / 255, alpha: 1), size: S(8), digits: true)
+        drawVisualizer(in: R(16, 38, 92, 16))
+
+        let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(140), size: S(10), weight: .medium)
+        StudioType.draw(title, at: NSPoint(x: S(120), y: S(22)), color: p.visFg, size: S(10), weight: .medium)
+        StudioType.draw(metadataLine(), at: NSPoint(x: S(120), y: S(38)), color: NSColor(srgbRed: 140 / 255, green: 135 / 255, blue: 126 / 255, alpha: 1), size: S(8), digits: true)
+        NSGraphicsContext.current?.restoreGraphicsState()
+
+        fill(R(1, 61, 273, 54), p.panel)
+        p.line.setFill()
+        R(1, 60, 273, 0.5).fill()
+
+        drawSeek(model)
+        drawTransport(model)
+        drawVolume(model)
+        drawKey("eqwin", rect: NSRect(x: 8, y: 96, width: 28, height: 12), label: "EQ", active: controller.eqVisible)
+        drawKey("plwin", rect: NSRect(x: 40, y: 96, width: 28, height: 12), label: "PL", active: controller.playlistVisible)
+        drawKey("shuffle", rect: NSRect(x: 72, y: 96, width: 28, height: 12), label: "SHF", active: model.shuffle)
+        let rpt = model.repeatMode == .one ? "R1" : "RPT"
+        drawKey("repeat", rect: NSRect(x: 104, y: 96, width: 28, height: 12), label: rpt, active: model.repeatMode != .off)
+        drawKey("open", rect: NSRect(x: 136, y: 96, width: 36, height: 12), label: "OPEN", active: false)
+    }
+
+    private func drawClassic() {
         let p = controller.palette
         let model = controller.model
         let shaded = controller.mainShaded
         let height = shaded ? CompactMetrics.shadeHeight : CompactMetrics.height
-
-        if let sprite = p.mainSprite, !shaded, !studio {
+        if let sprite = p.mainSprite, !shaded {
             sprite.draw(
                 in: NSRect(x: 0, y: 0, width: 275, height: 116),
                 from: .zero,
@@ -152,105 +210,31 @@ final class MainPlayerView: CompactChromeView {
                 hints: [.interpolation: NSImageInterpolation.none]
             )
         }
-
-        drawChassis(height: height)
-        if studio {
-            StudioType.draw("ULM", at: NSPoint(x: S(8), y: S(3)), color: p.tertiary, size: S(8), weight: .semibold, tracking: S(0.8))
-        } else {
-            PixelFont.draw("ULM", at: NSPoint(x: 6, y: 3), color: p.ink, size: 8)
-        }
+        fill(NSRect(x: 0, y: 0, width: 275, height: height), p.canvas)
+        stroke(NSRect(x: 0, y: 0, width: 275, height: height), p.ink)
+        fill(NSRect(x: 1, y: 1, width: 273, height: 13), p.panel)
+        PixelFont.draw("ULM", at: NSPoint(x: 6, y: 3), color: p.ink, size: 8)
         drawTitleKey("shade", x: 236, label: shaded ? "□" : "–")
         drawTitleKey("close", x: 254, label: "×")
-
         if shaded {
-            let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(140), size: S(8), weight: .medium)
-            if studio {
-                StudioType.draw(title, at: NSPoint(x: S(40), y: S(2.5)), color: p.ink, size: S(8))
-                StudioType.draw(
-                    timeLabel(model),
-                    at: NSPoint(x: S(186), y: S(2.5)),
-                    color: p.ink,
-                    size: S(8),
-                    digits: true
-                )
-            } else {
-                PixelFont.draw(title, at: NSPoint(x: 36, y: 3), color: p.ink, size: 8)
-                PixelFont.draw(timeLabel(model), at: NSPoint(x: 186, y: 3), color: p.ok, size: 8)
-            }
+            PixelFont.draw(model.currentTitle, at: NSPoint(x: 36, y: 3), color: p.ink, size: 8)
+            PixelFont.draw(timeLabel(model), at: NSPoint(x: 186, y: 3), color: p.ok, size: 8)
             return
         }
-
-        drawAperture(R(8, 20, 62, 16))
-        if studio {
-            StudioType.drawCentered(
-                timeLabel(model),
-                in: R(8, 20, 62, 16),
-                color: p.visFg,
-                size: S(10),
-                weight: .medium,
-                digits: true
-            )
-            let title = StudioType.ellipsize(model.currentTitle, maxWidth: S(188), size: S(10), weight: .medium)
-            StudioType.draw(title, at: NSPoint(x: S(78), y: S(19)), color: p.ink, size: S(10), weight: .medium)
-            StudioType.draw(metadataLine(), at: NSPoint(x: S(78), y: S(31)), color: p.muted, size: S(8))
-        } else {
-            PixelFont.draw(timeLabel(model), at: NSPoint(x: 14, y: 23), color: p.ok, size: 9)
-            PixelFont.draw(model.currentTitle, at: NSPoint(x: 78, y: 20), color: p.ink, size: 8)
-            PixelFont.draw(metadataLine(), at: NSPoint(x: 78, y: 31), color: p.muted, size: 7)
-        }
-
-        drawAperture(R(8, 42, 76, 16))
-        drawVisualizer()
-
-        let stateLabel: String
-        switch model.state {
-        case .playing: stateLabel = "PLAY"
-        case .paused: stateLabel = "PAUSE"
-        case .stopped: stateLabel = "STOP"
-        }
-        if studio {
-            StudioType.draw(stateLabel, at: NSPoint(x: S(92), y: S(44)), color: model.state == .playing ? p.accent : p.muted, size: S(8), weight: .semibold)
-            StudioType.draw("EQ", at: NSPoint(x: S(128), y: S(44)), color: p.muted, size: S(8))
-            if controller.engine.eqEnabled {
-                fill(R(142, 48, 3, 3), p.ok)
-            }
-            StudioType.draw("PL", at: NSPoint(x: S(150), y: S(44)), color: p.muted, size: S(8))
-            if controller.playlistVisible {
-                fill(R(164, 48, 3, 3), p.ok)
-            }
-            let duration = model.durationSecs.map(formatClock) ?? "--:--"
-            StudioType.draw("/ \(duration)", at: NSPoint(x: S(176), y: S(44)), color: p.tertiary, size: S(8), digits: true)
-        } else {
-            PixelFont.draw(stateLabel, at: NSPoint(x: 92, y: 44), color: model.state == .playing ? p.accent : p.muted, size: 8)
-            PixelFont.draw("EQ", at: NSPoint(x: 128, y: 44), color: p.muted, size: 8)
-            PixelFont.draw("PL", at: NSPoint(x: 146, y: 44), color: p.muted, size: 8)
-        }
-
+        fill(NSRect(x: 8, y: 20, width: 62, height: 16), p.visBg)
+        stroke(NSRect(x: 8, y: 20, width: 62, height: 16), p.line)
+        PixelFont.draw(timeLabel(model), at: NSPoint(x: 14, y: 23), color: p.ok, size: 9)
+        PixelFont.draw(model.currentTitle, at: NSPoint(x: 78, y: 20), color: p.ink, size: 8)
+        fill(NSRect(x: 8, y: 42, width: 76, height: 16), p.visBg)
+        drawVisualizer(in: NSRect(x: 9, y: 43, width: 74, height: 14))
         drawSeek(model)
         drawTransport(model)
         drawVolume(model)
-        drawKey("eqwin", rect: NSRect(x: 230, y: 81, width: 20, height: 12), label: "EQ", active: controller.eqVisible)
-        drawKey("plwin", rect: NSRect(x: 252, y: 81, width: 18, height: 12), label: "PL", active: controller.playlistVisible)
-
-        p.line.setFill()
-        R(1, 102, 273, studio ? 0.5 : 1).fill()
-        drawKey("shuffle", rect: NSRect(x: 8, y: 104.5, width: 48, height: 10), label: "SHUFFLE", active: model.shuffle)
-        let repeatLabel = model.repeatMode == .one ? "REP 1" : "REPEAT"
-        drawKey("repeat", rect: NSRect(x: 60, y: 104.5, width: 44, height: 10), label: repeatLabel, active: model.repeatMode != .off)
-        drawKey("open", rect: NSRect(x: 108, y: 104.5, width: 32, height: 10), label: "OPEN", active: false)
-        let rate = controller.engine.trackSampleRate
-        let rateLabel = rate > 0 ? String(format: "%.1f", Double(rate) / 1000) : "—"
-        if studio {
-            StudioType.draw(rateLabel, at: NSPoint(x: S(228), y: S(105)), color: p.tertiary, size: S(8), digits: true)
-        } else {
-            PixelFont.draw(rateLabel, at: NSPoint(x: 230, y: 104), color: p.muted, size: 7)
-        }
-    }
-
-    private func drawAperture(_ rect: NSRect) {
-        let p = controller.palette
-        fill(rect, p.visBg)
-        stroke(rect, studio ? p.frame : p.line, width: hairline())
+        drawKey("eqwin", rect: NSRect(x: 232, y: 80, width: 18, height: 10), label: "EQ", active: controller.eqVisible)
+        drawKey("plwin", rect: NSRect(x: 252, y: 80, width: 18, height: 10), label: "PL", active: controller.playlistVisible)
+        drawKey("shuffle", rect: NSRect(x: 8, y: 104, width: 48, height: 10), label: "SHUFFLE", active: model.shuffle)
+        drawKey("repeat", rect: NSRect(x: 60, y: 104, width: 44, height: 10), label: "REPEAT", active: model.repeatMode != .off)
+        drawKey("open", rect: NSRect(x: 108, y: 104, width: 32, height: 10), label: "OPEN", active: false)
     }
 
     private func timeLabel(_ model: TransportModel) -> String {
@@ -264,25 +248,26 @@ final class MainPlayerView: CompactChromeView {
         let path = controller.engine.path
         let ext = URL(fileURLWithPath: path).pathExtension.uppercased()
         let channels = controller.engine.trackChannels
-        if path.isEmpty { return "LOCAL  LOSSLESS" }
+        let rate = controller.engine.trackSampleRate
+        if path.isEmpty { return "LOCAL · LOSSLESS" }
         let codec = ext.isEmpty ? "AUDIO" : ext
+        let khz = rate > 0 ? String(format: "%.1f kHz", Double(rate) / 1000) : "— kHz"
         let ch = channels == 1 ? "MONO" : "STEREO"
-        return "\(codec)  \(ch)"
+        return "\(codec) · \(khz) · \(ch)"
     }
 
-    private func drawVisualizer() {
+    private func drawVisualizer(in aperture: NSRect) {
         let p = controller.palette
-        let aperture = R(9, 43, 74, 14)
         NSGraphicsContext.current?.saveGraphicsState()
         NSBezierPath(rect: aperture).addClip()
         if controller.visOscilloscope {
-            let samples = controller.engine.oscilloscope(count: 74)
+            let samples = controller.engine.oscilloscope(count: Int(aperture.width / max(S(1), 1)))
             (studio ? p.visFg : p.ok).setStroke()
             let path = NSBezierPath()
             path.lineWidth = max(1, S(1))
             for (i, sample) in samples.enumerated() {
                 let x = aperture.minX + S(CGFloat(i))
-                let y = aperture.midY - CGFloat(sample) * S(6)
+                let y = aperture.midY - CGFloat(sample) * aperture.height * 0.4
                 if i == 0 { path.move(to: NSPoint(x: x, y: y)) }
                 else { path.line(to: NSPoint(x: x, y: y)) }
             }
@@ -294,7 +279,6 @@ final class MainPlayerView: CompactChromeView {
             let bw = max(S(2), (aperture.width - gap * CGFloat(values.count - 1)) / CGFloat(values.count))
             for (i, value) in values.enumerated() {
                 let h = min(aperture.height, max(S(1), CGFloat(value) * aperture.height))
-                let color = value > 0.72 ? p.amber : (studio ? p.visFg : p.ok)
                 fill(
                     NSRect(
                         x: aperture.minX + CGFloat(i) * (bw + gap),
@@ -302,7 +286,7 @@ final class MainPlayerView: CompactChromeView {
                         width: bw,
                         height: h
                     ),
-                    color
+                    studio ? p.visFg : p.ok
                 )
             }
         }
@@ -311,13 +295,14 @@ final class MainPlayerView: CompactChromeView {
 
     private func drawSeek(_ model: TransportModel) {
         let p = controller.palette
-        let track = R(8, 66, 259, 3)
-        fill(track, p.panel)
+        let y: CGFloat = studio ? 66 : 66
+        let track = R(8, y, 259, 3)
+        fill(track, studio ? p.canvas : p.panel)
         stroke(track, p.line, width: hairline())
         let duration = max(model.durationSecs ?? 0, 0.001)
         let t = CGFloat(min(max(model.positionSecs / duration, 0), 1))
         fill(NSRect(x: track.minX, y: track.minY, width: track.width * t, height: track.height), p.ink)
-        let knob = NSRect(x: track.minX + (track.width - S(7)) * t, y: S(63), width: S(7), height: S(9))
+        let knob = NSRect(x: track.minX + (track.width - S(7)) * t, y: S(y - 3), width: S(7), height: S(9))
         if studio {
             fillRound(knob, p.canvas, radius: S(2))
             strokeRound(knob, p.keyLine, radius: S(2), width: hairline())
@@ -328,18 +313,19 @@ final class MainPlayerView: CompactChromeView {
     }
 
     private func drawTransport(_ model: TransportModel) {
-        transportButton("prev", x: 8, kind: .prev, active: false, play: false)
-        transportButton("play", x: 36, kind: .play, active: model.state == .playing, play: true)
-        transportButton("pause", x: 64, kind: .pause, active: model.state == .paused, play: false)
-        transportButton("stop", x: 92, kind: .stop, active: false, play: false)
-        transportButton("next", x: 120, kind: .next, active: false, play: false)
+        transportButton("prev", x: 8, kind: .prev, play: false, active: false)
+        transportButton("play", x: 36, kind: .play, play: true, active: model.state == .playing)
+        transportButton("pause", x: 64, kind: .pause, play: false, active: model.state == .paused)
+        transportButton("stop", x: 92, kind: .stop, play: false, active: false)
+        transportButton("next", x: 120, kind: .next, play: false, active: false)
     }
 
     private enum Icon { case prev, play, pause, stop, next }
 
-    private func transportButton(_ id: String, x: CGFloat, kind: Icon, active: Bool, play: Bool) {
+    private func transportButton(_ id: String, x: CGFloat, kind: Icon, play: Bool, active: Bool) {
         let p = controller.palette
-        let rect = R(x, 80, 24, 16)
+        let y: CGFloat = studio ? 76 : 80
+        let rect = R(x, y, 24, 16)
         let pressedNow = pressed == id
         let bg: NSColor
         let ink: NSColor
@@ -393,17 +379,18 @@ final class MainPlayerView: CompactChromeView {
 
     private func drawVolume(_ model: TransportModel) {
         let p = controller.palette
+        let labelY: CGFloat = studio ? 78 : 78
+        let trackY: CGFloat = studio ? 84 : 90
         if studio {
-            StudioType.draw("VOL", at: NSPoint(x: S(154), y: S(78)), color: p.tertiary, size: S(7), weight: .medium)
+            StudioType.draw("VOL", at: NSPoint(x: S(156), y: S(labelY)), color: p.tertiary, size: S(7))
         } else {
             PixelFont.draw("VOL", at: NSPoint(x: 154, y: 78), color: p.muted, size: 7)
         }
-        let track = R(154, 90, 70, 2)
-        fill(track, p.panel)
-        p.line.setFill()
-        track.fill()
+        let x: CGFloat = studio ? 156 : 154
+        let track = R(x, trackY, 70, 2)
+        fill(track, p.line)
         fill(NSRect(x: track.minX, y: track.minY, width: track.width * CGFloat(model.volume), height: track.height), p.ink)
-        let knob = NSRect(x: track.minX + (track.width - S(7)) * CGFloat(model.volume), y: S(87), width: S(7), height: S(8))
+        let knob = NSRect(x: track.minX + (track.width - S(7)) * CGFloat(model.volume), y: S(trackY - 3), width: S(7), height: S(8))
         if studio {
             fillRound(knob, p.canvas, radius: S(2))
             strokeRound(knob, p.keyLine, radius: S(2), width: hairline())
@@ -415,14 +402,8 @@ final class MainPlayerView: CompactChromeView {
     override func mouseDown(with event: NSEvent) {
         let pt = logicalPoint(from: event)
         if pt.y <= 14 {
-            if hit(pt, NSRect(x: 236, y: 2.5, width: 16, height: 9)) {
-                onAction?("shade")
-                return
-            }
-            if hit(pt, NSRect(x: 254, y: 2.5, width: 16, height: 9)) {
-                onAction?("close")
-                return
-            }
+            if hit(pt, NSRect(x: 236, y: 2.5, width: 16, height: 9)) { onAction?("shade"); return }
+            if hit(pt, NSRect(x: 254, y: 2.5, width: 16, height: 9)) { onAction?("close"); return }
             window?.performDrag(with: event)
             return
         }
@@ -441,10 +422,7 @@ final class MainPlayerView: CompactChromeView {
 
     override func mouseUp(with event: NSEvent) {
         let pt = logicalPoint(from: event)
-        defer {
-            pressed = nil
-            needsDisplay = true
-        }
+        defer { pressed = nil; needsDisplay = true }
         guard let id = pressed ?? hitTarget(pt) else { return }
         switch id {
         case "time":
@@ -461,6 +439,22 @@ final class MainPlayerView: CompactChromeView {
     }
 
     private func hitTarget(_ pt: NSPoint) -> String? {
+        if studio {
+            if hit(pt, NSRect(x: 8, y: 18, width: 108, height: 40)) { return pt.y < 36 ? "time" : "vis" }
+            if hit(pt, NSRect(x: 8, y: 62, width: 259, height: 12)) { return "seek" }
+            if hit(pt, NSRect(x: 8, y: 76, width: 24, height: 16)) { return "prev" }
+            if hit(pt, NSRect(x: 36, y: 76, width: 24, height: 16)) { return "play" }
+            if hit(pt, NSRect(x: 64, y: 76, width: 24, height: 16)) { return "pause" }
+            if hit(pt, NSRect(x: 92, y: 76, width: 24, height: 16)) { return "stop" }
+            if hit(pt, NSRect(x: 120, y: 76, width: 24, height: 16)) { return "next" }
+            if hit(pt, NSRect(x: 156, y: 78, width: 70, height: 14)) { return "volume" }
+            if hit(pt, NSRect(x: 8, y: 96, width: 28, height: 12)) { return "eqwin" }
+            if hit(pt, NSRect(x: 40, y: 96, width: 28, height: 12)) { return "plwin" }
+            if hit(pt, NSRect(x: 72, y: 96, width: 28, height: 12)) { return "shuffle" }
+            if hit(pt, NSRect(x: 104, y: 96, width: 28, height: 12)) { return "repeat" }
+            if hit(pt, NSRect(x: 136, y: 96, width: 36, height: 12)) { return "open" }
+            return nil
+        }
         if hit(pt, NSRect(x: 8, y: 20, width: 62, height: 16)) { return "time" }
         if hit(pt, NSRect(x: 8, y: 42, width: 76, height: 16)) { return "vis" }
         if hit(pt, NSRect(x: 8, y: 62, width: 259, height: 12)) { return "seek" }
@@ -470,8 +464,8 @@ final class MainPlayerView: CompactChromeView {
         if hit(pt, NSRect(x: 92, y: 80, width: 24, height: 16)) { return "stop" }
         if hit(pt, NSRect(x: 120, y: 80, width: 24, height: 16)) { return "next" }
         if hit(pt, NSRect(x: 154, y: 84, width: 70, height: 14)) { return "volume" }
-        if hit(pt, NSRect(x: 230, y: 81, width: 20, height: 12)) { return "eqwin" }
-        if hit(pt, NSRect(x: 252, y: 81, width: 18, height: 12)) { return "plwin" }
+        if hit(pt, NSRect(x: 232, y: 80, width: 18, height: 10)) { return "eqwin" }
+        if hit(pt, NSRect(x: 252, y: 80, width: 18, height: 10)) { return "plwin" }
         if hit(pt, NSRect(x: 8, y: 104, width: 48, height: 10)) { return "shuffle" }
         if hit(pt, NSRect(x: 60, y: 104, width: 44, height: 10)) { return "repeat" }
         if hit(pt, NSRect(x: 108, y: 104, width: 32, height: 10)) { return "open" }
@@ -488,7 +482,8 @@ final class MainPlayerView: CompactChromeView {
     }
 
     private func volume(to pt: NSPoint) {
-        let t = min(max((pt.x - 154) / 70, 0), 1)
+        let x: CGFloat = studio ? 156 : 154
+        let t = min(max((pt.x - x) / 70, 0), 1)
         controller.engine.volume = Float(t)
         controller.refresh()
     }
@@ -499,10 +494,7 @@ final class EqualizerView: CompactChromeView {
     private let presets = ["Flat", "Rock", "Pop", "Jazz", "Classical", "Bass", "Treble", "Vocal", "Electronic", "Acoustic"]
 
     override var logicalSize: NSSize {
-        NSSize(
-            width: CompactMetrics.width,
-            height: controller.eqShaded ? CompactMetrics.shadeHeight : CompactMetrics.height
-        )
+        NSSize(width: CompactMetrics.width, height: controller.eqShaded ? CompactMetrics.shadeHeight : CompactMetrics.height)
     }
 
     override func drawLogical() {
@@ -510,14 +502,7 @@ final class EqualizerView: CompactChromeView {
         let shaded = controller.eqShaded
         let height = shaded ? CompactMetrics.shadeHeight : CompactMetrics.height
         if let sprite = p.eqSprite, !shaded, !studio {
-            sprite.draw(
-                in: NSRect(x: 0, y: 0, width: 275, height: 116),
-                from: .zero,
-                operation: .copy,
-                fraction: 1,
-                respectFlipped: true,
-                hints: [.interpolation: NSImageInterpolation.none]
-            )
+            sprite.draw(in: NSRect(x: 0, y: 0, width: 275, height: 116), from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none])
         }
         drawChassis(height: height)
         if studio {
@@ -526,14 +511,17 @@ final class EqualizerView: CompactChromeView {
             PixelFont.draw("EQUALIZER", at: NSPoint(x: 6, y: 3), color: p.ink, size: 8)
         }
         drawKey("eqon", rect: NSRect(x: 148, y: 2.5, width: 22, height: 9), label: "ON", active: controller.engine.eqEnabled)
-        drawKey("preset", rect: NSRect(x: 172, y: 2.5, width: 42, height: 9), label: "PRESET", active: false)
+        drawKey("preset", rect: NSRect(x: 174, y: 2.5, width: 42, height: 9), label: "PRESET", active: false)
         drawTitleKey("shade", x: 236, label: shaded ? "□" : "–")
         drawTitleKey("close", x: 254, label: "×")
         if shaded { return }
 
+        if studio {
+            fill(R(1, 61, 273, 54), p.canvas)
+        }
+
         var values = [controller.engine.preampDb]
         for i in 0..<10 { values.append(controller.engine.eqBand(i)) }
-
         p.line.setFill()
         R(12, 54, 252, studio ? 0.5 : 1).fill()
         drawCurve(values)
@@ -541,14 +529,7 @@ final class EqualizerView: CompactChromeView {
             let x = CGFloat(10 + i * 24)
             drawSlider(x: x, db: values[i], preamp: i == 0)
             if studio {
-                StudioType.drawCentered(
-                    label,
-                    in: R(x - 4, 94, 22, 12),
-                    color: p.muted,
-                    size: S(7),
-                    weight: .medium,
-                    digits: true
-                )
+                StudioType.drawCentered(label, in: R(x - 4, 94, 22, 12), color: p.muted, size: S(7), digits: true)
             } else {
                 PixelFont.draw(label, at: NSPoint(x: x, y: 97), color: p.muted, size: 6)
             }
@@ -561,13 +542,11 @@ final class EqualizerView: CompactChromeView {
         fill(track, p.panel)
         stroke(track, p.line, width: hairline())
         for tick in 0...4 {
-            let y = 22 + CGFloat(tick) * 16
             p.line.setFill()
-            R(x + 3, y, 8, studio ? 0.5 : 1).fill()
+            R(x + 3, 22 + CGFloat(tick) * 16, 8, studio ? 0.5 : 1).fill()
         }
         let t = CGFloat((db + 12) / 24).clamped(to: 0...1)
-        let knobY = 22 + (1 - t) * 56
-        let knob = R(x, knobY, 14, 8)
+        let knob = R(x, 22 + (1 - t) * 56, 14, 8)
         if studio {
             fillRound(knob, p.canvas, radius: S(2))
             strokeRound(knob, p.keyLine, radius: S(2), width: hairline())
@@ -595,22 +574,10 @@ final class EqualizerView: CompactChromeView {
     override func mouseDown(with event: NSEvent) {
         let pt = logicalPoint(from: event)
         if pt.y <= 14 {
-            if hit(pt, NSRect(x: 148, y: 2.5, width: 22, height: 9)) {
-                onAction?("eqon")
-                return
-            }
-            if hit(pt, NSRect(x: 172, y: 2.5, width: 42, height: 9)) {
-                showPresets()
-                return
-            }
-            if hit(pt, NSRect(x: 236, y: 2.5, width: 16, height: 9)) {
-                onAction?("shade")
-                return
-            }
-            if hit(pt, NSRect(x: 254, y: 2.5, width: 16, height: 9)) {
-                onAction?("close")
-                return
-            }
+            if hit(pt, NSRect(x: 148, y: 2.5, width: 22, height: 9)) { onAction?("eqon"); return }
+            if hit(pt, NSRect(x: 174, y: 2.5, width: 42, height: 9)) { showPresets(); return }
+            if hit(pt, NSRect(x: 236, y: 2.5, width: 16, height: 9)) { onAction?("shade"); return }
+            if hit(pt, NSRect(x: 254, y: 2.5, width: 16, height: 9)) { onAction?("close"); return }
             window?.performDrag(with: event)
             return
         }
@@ -618,9 +585,7 @@ final class EqualizerView: CompactChromeView {
         applySlider(pt)
     }
 
-    override func mouseDragged(with event: NSEvent) {
-        applySlider(logicalPoint(from: event))
-    }
+    override func mouseDragged(with event: NSEvent) { applySlider(logicalPoint(from: event)) }
 
     private func applySlider(_ pt: NSPoint) {
         guard pt.y >= 22, pt.y <= 90 else { return }
@@ -644,7 +609,7 @@ final class EqualizerView: CompactChromeView {
             item.target = self
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: S(172), y: S(14)), in: self)
+        menu.popUp(positioning: nil, at: NSPoint(x: S(174), y: S(14)), in: self)
     }
 
     @objc private func pickPreset(_ sender: NSMenuItem) {
@@ -655,10 +620,7 @@ final class EqualizerView: CompactChromeView {
 
 final class PlaylistView: CompactChromeView {
     override var logicalSize: NSSize {
-        NSSize(
-            width: CompactMetrics.width,
-            height: controller.playlistShaded ? CompactMetrics.shadeHeight : controller.playlistHeight
-        )
+        NSSize(width: CompactMetrics.width, height: controller.playlistShaded ? CompactMetrics.shadeHeight : controller.playlistHeight)
     }
 
     override func drawLogical() {
@@ -677,9 +639,10 @@ final class PlaylistView: CompactChromeView {
         drawTitleKey("close", x: 254, label: "×")
         if shaded { return }
 
-        let listHeight = height - 44
-        fill(R(6, 18, 263, listHeight), p.playlistBg)
-        stroke(R(6, 18, 263, listHeight), studio ? p.frame : p.line, width: hairline())
+        let listTop: CGFloat = 18
+        let deckTop = height - 24
+        let listHeight = deckTop - listTop - 4
+        drawAperture(R(8, listTop, 259, listHeight), radius: 2)
 
         if model.rows.isEmpty {
             if studio {
@@ -694,27 +657,34 @@ final class PlaylistView: CompactChromeView {
                 let selected = i == (model.selectedIndex ?? -1)
                 let current = i == (model.currentIndex ?? -1)
                 if selected {
-                    fill(R(7, y, 261, 12), p.playlistSelected)
+                    fill(R(10, y, 255, 12), p.playlistSelected)
+                }
+                if current, studio {
+                    fill(R(10, y + 1, 2, 10), p.accent)
                 }
                 let raw = "\(i + 1)  \(model.rows[i].title)"
                 let color = selected || current ? p.playlistCurrent : p.playlistNormal
                 if studio {
-                    let title = StudioType.ellipsize(raw, maxWidth: S(248), size: S(9))
-                    StudioType.draw(title, at: NSPoint(x: S(12), y: S(y + 1.5)), color: color, size: S(9), digits: true)
+                    let title = StudioType.ellipsize(raw, maxWidth: S(240), size: S(9))
+                    StudioType.draw(title, at: NSPoint(x: S(16), y: S(y + 1.5)), color: color, size: S(9), digits: true)
                 } else {
                     PixelFont.draw(raw, at: NSPoint(x: 12, y: y + 2), color: color, size: 7)
                 }
             }
         }
 
+        if studio {
+            fill(R(1, deckTop, 273, 23), p.panel)
+        }
         p.line.setFill()
-        R(1, height - 22, 273, studio ? 0.5 : 1).fill()
+        R(1, deckTop, 273, studio ? 0.5 : 1).fill()
         drawKey("add", rect: NSRect(x: 8, y: height - 18, width: 28, height: 12), label: "ADD", active: false)
         drawKey("rem", rect: NSRect(x: 40, y: height - 18, width: 28, height: 12), label: "REM", active: false)
         drawKey("clear", rect: NSRect(x: 72, y: height - 18, width: 28, height: 12), label: "CLR", active: false)
         let total = model.durationSecs.map(formatClock) ?? "--:--"
         if studio {
-            StudioType.draw(total, at: NSPoint(x: S(214), y: S(height - 16)), color: p.ink, size: S(9), digits: true)
+            let tw = StudioType.width(total, size: S(9), digits: true)
+            StudioType.draw(total, at: NSPoint(x: S(259) - tw, y: S(height - 16)), color: p.ink, size: S(9), digits: true)
         } else {
             PixelFont.draw(total, at: NSPoint(x: 220, y: height - 16), color: p.ok, size: 8)
         }
@@ -723,38 +693,21 @@ final class PlaylistView: CompactChromeView {
     override func mouseDown(with event: NSEvent) {
         let pt = logicalPoint(from: event)
         if pt.y <= 14 {
-            if hit(pt, NSRect(x: 236, y: 2.5, width: 16, height: 9)) {
-                onAction?("shade")
-                return
-            }
-            if hit(pt, NSRect(x: 254, y: 2.5, width: 16, height: 9)) {
-                onAction?("close")
-                return
-            }
+            if hit(pt, NSRect(x: 236, y: 2.5, width: 16, height: 9)) { onAction?("shade"); return }
+            if hit(pt, NSRect(x: 254, y: 2.5, width: 16, height: 9)) { onAction?("close"); return }
             window?.performDrag(with: event)
             return
         }
         if controller.playlistShaded { return }
         let height = controller.playlistHeight
-        if hit(pt, NSRect(x: 8, y: height - 18, width: 28, height: 12)) {
-            onAction?("add")
-            return
-        }
-        if hit(pt, NSRect(x: 40, y: height - 18, width: 28, height: 12)) {
-            onAction?("rem")
-            return
-        }
-        if hit(pt, NSRect(x: 72, y: height - 18, width: 28, height: 12)) {
-            onAction?("clear")
-            return
-        }
+        if hit(pt, NSRect(x: 8, y: height - 18, width: 28, height: 12)) { onAction?("add"); return }
+        if hit(pt, NSRect(x: 40, y: height - 18, width: 28, height: 12)) { onAction?("rem"); return }
+        if hit(pt, NSRect(x: 72, y: height - 18, width: 28, height: 12)) { onAction?("clear"); return }
         if pt.y >= 18, pt.y <= height - 24 {
             let index = Int((pt.y - 20) / CompactMetrics.playlistRow)
             if controller.model.rows.indices.contains(index) {
                 controller.selectedPlaylistIndex = index
-                if event.clickCount >= 2 {
-                    _ = controller.engine.playlistPlay(index: index)
-                }
+                if event.clickCount >= 2 { _ = controller.engine.playlistPlay(index: index) }
                 controller.refresh()
             }
         }
@@ -769,8 +722,7 @@ final class PlaylistView: CompactChromeView {
             controller.selectedPlaylistIndex = max(controller.selectedPlaylistIndex - 1, 0)
             controller.refresh()
         case 125:
-            let maxIndex = max(controller.model.rows.count - 1, 0)
-            controller.selectedPlaylistIndex = min(controller.selectedPlaylistIndex + 1, maxIndex)
+            controller.selectedPlaylistIndex = min(controller.selectedPlaylistIndex + 1, max(controller.model.rows.count - 1, 0))
             controller.refresh()
         case 36:
             _ = controller.engine.playlistPlay(index: controller.selectedPlaylistIndex)

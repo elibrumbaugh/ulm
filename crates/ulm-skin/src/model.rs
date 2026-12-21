@@ -107,7 +107,7 @@ impl Default for PlaylistColors {
         Self {
             normal: Rgb::new(0xC8, 0xC4, 0xBA),
             current: Rgb::new(0xF3, 0xF1, 0xEC),
-            normal_bg: Rgb::new(0x0E, 0x0E, 0x0E),
+            normal_bg: Rgb::new(0x14, 0x14, 0x14),
             selected_bg: Rgb::new(0x2A, 0x2A, 0x2A),
             font: "Ulm Sans".into(),
         }

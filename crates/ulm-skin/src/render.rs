@@ -130,74 +130,48 @@ fn draw_original_main(skin: &Skin, demo: &DemoState) -> Canvas {
     let p = &skin.palette;
     let mut c = Canvas::new(MAIN_WIDTH, MAIN_HEIGHT, p.canvas);
     c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.frame);
-    c.fill_rect(1, 1, 273, 13, p.panel);
+    c.fill_rect(1, 1, 273, 13, p.canvas);
     c.hline(1, 14, 273, p.line);
     c.text(8, 4, "ULM", p.tertiary);
-    draw_key(&mut c, 238, 3, 14, 9, "–", false, false, p);
-    draw_key(&mut c, 254, 3, 14, 9, "×", false, false, p);
+    draw_key(&mut c, 238, 3, 14, 9, "-", false, false, p);
+    draw_key(&mut c, 254, 3, 14, 9, "X", false, false, p);
 
-    // Time well.
-    c.fill_rect(8, 20, 62, 16, p.vis_bg);
-    c.stroke_rect(8, 20, 62, 16, p.frame);
-    c.text(16, 24, &demo.elapsed, p.vis_fg);
+    // One charcoal instrument aperture.
+    c.fill_round_rect(8, 18, 259, 40, p.vis_bg);
+    c.stroke_round_rect(8, 18, 259, 40, p.frame);
+    c.text(16, 22, &demo.elapsed, p.vis_fg);
+    c.text(52, 23, &format!("/ {}", demo.duration), p.tertiary);
+    draw_spectrum(&mut c, 16, 38, 92, 16, demo, p.vis_fg, p.amber);
+    c.text(120, 22, &clip_text(&demo.title, 24), p.vis_fg);
+    c.text(120, 38, "LOCAL LOSSLESS", p.tertiary);
 
-    // Title.
-    c.text(78, 22, &clip_text(&demo.title, 30), p.ink);
-    c.text(78, 32, "LOCAL  LOSSLESS", p.muted);
-
-    // Spectrum well.
-    let vis_x = 8;
-    let vis_y = 42;
-    c.fill_rect(vis_x, vis_y, 76, 16, p.vis_bg);
-    c.stroke_rect(vis_x, vis_y, 76, 16, p.frame);
-    draw_spectrum(
-        &mut c,
-        vis_x + 2,
-        vis_y + 2,
-        72,
-        12,
-        demo,
-        p.vis_fg,
-        p.amber,
-    );
-
-    c.text(92, 45, "PLAY", p.accent);
-    c.text(122, 45, "EQ", p.muted);
-    c.fill_rect(134, 48, 3, 3, p.ok);
-    c.text(140, 45, "PL", p.muted);
-    c.fill_rect(152, 48, 3, 3, p.ok);
-    c.text(162, 45, &format!("/ {}", demo.duration), p.tertiary);
-
-    // Seek: thin recessed slot.
-    c.fill_rect(8, 66, 259, 3, p.panel);
+    // Recessed bone key deck.
+    c.fill_rect(1, 61, 273, 54, p.panel);
+    c.hline(1, 60, 273, p.line);
+    c.fill_rect(8, 66, 259, 3, p.canvas);
     c.hline(8, 66, 259, p.line);
-    c.hline(8, 68, 259, p.line);
     c.fill_rect(8, 66, 92, 3, p.ink);
     c.fill_round_rect(96, 63, 7, 9, p.canvas);
     c.stroke_round_rect(96, 63, 7, 9, p.key_line);
     c.vline(99, 65, 5, p.ink);
 
-    draw_transport_button(&mut c, 8, 80, TransportIcon::Prev, false, p);
-    draw_transport_button(&mut c, 36, 80, TransportIcon::Play, true, p);
-    draw_transport_button(&mut c, 64, 80, TransportIcon::Pause, false, p);
-    draw_transport_button(&mut c, 92, 80, TransportIcon::Stop, false, p);
-    draw_transport_button(&mut c, 120, 80, TransportIcon::Next, false, p);
+    draw_transport_button(&mut c, 8, 76, TransportIcon::Prev, false, p);
+    draw_transport_button(&mut c, 36, 76, TransportIcon::Play, true, p);
+    draw_transport_button(&mut c, 64, 76, TransportIcon::Pause, false, p);
+    draw_transport_button(&mut c, 92, 76, TransportIcon::Stop, false, p);
+    draw_transport_button(&mut c, 120, 76, TransportIcon::Next, false, p);
 
-    c.text(154, 78, "VOL", p.tertiary);
-    c.fill_rect(154, 90, 70, 2, p.panel);
-    c.hline(154, 90, 70, p.line);
-    c.fill_rect(154, 90, 44, 2, p.ink);
-    c.fill_round_rect(194, 87, 7, 8, p.canvas);
-    c.stroke_round_rect(194, 87, 7, 8, p.key_line);
+    c.text(156, 78, "VOL", p.tertiary);
+    c.fill_rect(156, 84, 70, 2, p.line);
+    c.fill_rect(156, 84, 44, 2, p.ink);
+    c.fill_round_rect(196, 81, 7, 8, p.canvas);
+    c.stroke_round_rect(196, 81, 7, 8, p.key_line);
 
-    draw_toggle(&mut c, 232, 82, "EQ", true, p);
-    draw_toggle(&mut c, 252, 82, "PL", true, p);
-
-    c.hline(1, 102, 273, p.line);
-    draw_key(&mut c, 8, 105, 42, 9, "SHUFFLE", false, false, p);
-    draw_key(&mut c, 54, 105, 40, 9, "REPEAT", false, false, p);
-    draw_key(&mut c, 98, 105, 28, 9, "OPEN", false, false, p);
-    c.text(230, 106, "44.1", p.tertiary);
+    draw_key(&mut c, 8, 96, 28, 12, "EQ", true, false, p);
+    draw_key(&mut c, 40, 96, 28, 12, "PL", true, false, p);
+    draw_key(&mut c, 72, 96, 28, 12, "SHF", false, false, p);
+    draw_key(&mut c, 104, 96, 28, 12, "RPT", false, false, p);
+    draw_key(&mut c, 136, 96, 36, 12, "OPEN", false, false, p);
     c
 }
 
@@ -210,8 +184,8 @@ fn draw_original_eq(skin: &Skin, demo: &DemoState) -> Canvas {
     c.text(8, 4, "EQUALIZER", p.tertiary);
     draw_toggle(&mut c, 156, 3, "ON", true, p);
     draw_key(&mut c, 178, 3, 42, 9, "PRESET", false, false, p);
-    draw_key(&mut c, 238, 3, 14, 9, "–", false, false, p);
-    draw_key(&mut c, 254, 3, 14, 9, "×", false, false, p);
+    draw_key(&mut c, 238, 3, 14, 9, "-", false, false, p);
+    draw_key(&mut c, 254, 3, 14, 9, "X", false, false, p);
 
     let labels = [
         "PRE", "60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K",
@@ -243,26 +217,28 @@ fn draw_original_playlist(skin: &Skin, demo: &DemoState) -> Canvas {
     c.hline(1, 14, 273, p.line);
     c.text(8, 4, "PLAYLIST", p.tertiary);
     c.text(168, 4, "5 ITEMS", p.muted);
-    draw_key(&mut c, 238, 3, 14, 9, "–", false, false, p);
-    draw_key(&mut c, 254, 3, 14, 9, "×", false, false, p);
+    draw_key(&mut c, 238, 3, 14, 9, "-", false, false, p);
+    draw_key(&mut c, 254, 3, 14, 9, "X", false, false, p);
 
-    c.fill_rect(6, 18, 263, 72, pl.normal_bg);
-    c.stroke_rect(6, 18, 263, 72, p.frame);
+    c.fill_round_rect(8, 18, 259, 70, pl.normal_bg);
+    c.stroke_round_rect(8, 18, 259, 70, p.frame);
     for (i, row) in demo.playlist.iter().enumerate() {
         let y = 20 + i as i32 * 13;
         if i == demo.selected {
-            c.fill_rect(7, y, 261, 12, pl.selected_bg);
-            c.text(12, y + 2, row, pl.current);
+            c.fill_rect(10, y, 255, 12, pl.selected_bg);
+            c.fill_rect(10, y + 1, 2, 10, p.accent);
+            c.text(16, y + 2, row, pl.current);
         } else {
-            c.text(12, y + 2, row, pl.normal);
+            c.text(16, y + 2, row, pl.normal);
         }
     }
 
-    c.hline(1, 94, 273, p.line);
-    draw_key(&mut c, 8, 99, 26, 12, "ADD", false, false, p);
-    draw_key(&mut c, 38, 99, 26, 12, "REM", false, false, p);
-    draw_key(&mut c, 68, 99, 26, 12, "CLR", false, false, p);
-    c.text(214, 101, "03:48", p.ink);
+    c.fill_rect(1, 92, 273, 23, p.panel);
+    c.hline(1, 92, 273, p.line);
+    draw_key(&mut c, 8, 98, 28, 12, "ADD", false, false, p);
+    draw_key(&mut c, 40, 98, 28, 12, "REM", false, false, p);
+    draw_key(&mut c, 72, 98, 28, 12, "CLR", false, false, p);
+    c.text(214, 100, "03:48", p.ink);
     c
 }
 

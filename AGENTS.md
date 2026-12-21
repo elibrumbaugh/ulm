@@ -50,9 +50,11 @@ Playback itself falls back to headless when no device is present.
 - `.cursor/skills/original-skin-format/SKILL.md`
 - `.cursor/skills/compact-player-design/SKILL.md`
 - `.cursor/skills/cross-platform-windowing/SKILL.md`
+- `.cursor/skills/dieter-rams-swiftui/SKILL.md`
 
 ## Design posture
 
 Compact windows are 275×116 at 1×. Keyboard comes first. The default visual
 language is Ulm Studio: bone faceplate, charcoal instruments, vermilion for
-Play. See the compact-player-design skill before changing chrome.
+Play. See the compact-player-design and dieter-rams-swiftui skills before
+changing chrome.

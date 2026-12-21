@@ -39,7 +39,7 @@ amber = "#C9931B"
 [playlist]
 normal = "#C8C4BA"
 current = "#F3F1EC"
-normal_bg = "#0E0E0E"
+normal_bg = "#141414"
 selected_bg = "#2A2A2A"
 font = "Ulm Sans"
 
