@@ -60,7 +60,7 @@ enum Snapshot {
             _ = controller.engine.seek(seconds: 1.2)
         }
         _ = controller.engine.applyPreset("Rock")
-        controller.engine.volume = 0.72
+        controller.engine.volume = 0.78
         controller.selectedPlaylistIndex = 0
     }
 

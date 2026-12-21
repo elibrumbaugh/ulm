@@ -130,48 +130,53 @@ fn draw_original_main(skin: &Skin, demo: &DemoState) -> Canvas {
     let p = &skin.palette;
     let mut c = Canvas::new(MAIN_WIDTH, MAIN_HEIGHT, p.canvas);
     c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.frame);
-    c.fill_rect(1, 1, 273, 13, p.canvas);
     c.hline(1, 14, 273, p.line);
     c.text(8, 4, "ULM", p.tertiary);
-    draw_key(&mut c, 238, 3, 14, 9, "-", false, false, p);
-    draw_key(&mut c, 254, 3, 14, 9, "X", false, false, p);
+    for row in 0..2 {
+        for col in 0..14 {
+            c.put(168 + col * 3, 5 + row * 3, p.line);
+        }
+    }
+    draw_key(&mut c, 241, 3, 12, 9, "-", false, false, p);
+    draw_key(&mut c, 255, 3, 12, 9, "X", false, false, p);
 
-    // One charcoal instrument aperture.
-    c.fill_round_rect(8, 18, 259, 40, p.vis_bg);
-    c.stroke_round_rect(8, 18, 259, 40, p.frame);
-    c.text(16, 22, &demo.elapsed, p.vis_fg);
+    c.fill_round_rect(8, 18, 259, 36, p.vis_bg);
+    c.stroke_round_rect(8, 18, 259, 36, p.frame);
+    c.text(16, 21, &demo.elapsed, p.canvas);
     c.text(52, 23, &format!("/ {}", demo.duration), p.tertiary);
-    draw_spectrum(&mut c, 16, 38, 92, 16, demo, p.vis_fg, p.amber);
-    c.text(120, 22, &clip_text(&demo.title, 24), p.vis_fg);
-    c.text(120, 38, "LOCAL LOSSLESS", p.tertiary);
+    draw_spectrum(&mut c, 16, 38, 92, 12, demo, p.vis_fg, p.accent);
+    c.text(116, 22, &clip_text(&demo.title, 24), p.canvas);
+    c.text(116, 36, "LOCAL LOSSLESS", p.tertiary);
 
-    // Recessed bone key deck.
-    c.fill_rect(1, 61, 273, 54, p.panel);
-    c.hline(1, 60, 273, p.line);
-    c.fill_rect(8, 66, 259, 3, p.canvas);
-    c.hline(8, 66, 259, p.line);
-    c.fill_rect(8, 66, 92, 3, p.ink);
-    c.fill_round_rect(96, 63, 7, 9, p.canvas);
-    c.stroke_round_rect(96, 63, 7, 9, p.key_line);
-    c.vline(99, 65, 5, p.ink);
+    c.fill_rect(8, 63, 259, 2, p.line);
+    c.fill_rect(8, 63, 92, 2, p.ink);
+    for mark in [8, 72, 137, 201, 266] {
+        c.vline(mark, 66, 2, p.line);
+    }
+    c.fill_round_rect(96, 60, 6, 10, p.key);
+    c.stroke_round_rect(96, 60, 6, 10, p.key_line);
+    c.vline(99, 62, 6, p.accent);
 
-    draw_transport_button(&mut c, 8, 76, TransportIcon::Prev, false, p);
-    draw_transport_button(&mut c, 36, 76, TransportIcon::Play, true, p);
-    draw_transport_button(&mut c, 64, 76, TransportIcon::Pause, false, p);
-    draw_transport_button(&mut c, 92, 76, TransportIcon::Stop, false, p);
-    draw_transport_button(&mut c, 120, 76, TransportIcon::Next, false, p);
+    c.fill_rect(1, 73, 273, 42, p.panel);
+    c.hline(1, 73, 273, p.line);
+    draw_transport_button(&mut c, 8, 77, TransportIcon::Prev, false, p);
+    draw_transport_button(&mut c, 36, 77, TransportIcon::Play, true, p);
+    draw_transport_button(&mut c, 64, 77, TransportIcon::Pause, false, p);
+    draw_transport_button(&mut c, 92, 77, TransportIcon::Stop, false, p);
+    draw_transport_button(&mut c, 120, 77, TransportIcon::Next, false, p);
 
-    c.text(156, 78, "VOL", p.tertiary);
-    c.fill_rect(156, 84, 70, 2, p.line);
-    c.fill_rect(156, 84, 44, 2, p.ink);
-    c.fill_round_rect(196, 81, 7, 8, p.canvas);
-    c.stroke_round_rect(196, 81, 7, 8, p.key_line);
+    c.text(156, 76, "VOL", p.tertiary);
+    c.text(250, 76, "78", p.tertiary);
+    c.fill_rect(156, 88, 111, 2, p.line);
+    c.fill_rect(156, 88, 86, 2, p.ink);
+    c.fill_round_rect(238, 85, 5, 9, p.key);
+    c.stroke_round_rect(238, 85, 5, 9, p.key_line);
 
-    draw_key(&mut c, 8, 96, 28, 12, "EQ", true, false, p);
-    draw_key(&mut c, 40, 96, 28, 12, "PL", true, false, p);
-    draw_key(&mut c, 72, 96, 28, 12, "SHF", false, false, p);
-    draw_key(&mut c, 104, 96, 28, 12, "RPT", false, false, p);
-    draw_key(&mut c, 136, 96, 36, 12, "OPEN", false, false, p);
+    draw_key(&mut c, 8, 97, 32, 13, "EQ", true, false, p);
+    draw_key(&mut c, 44, 97, 32, 13, "PL", true, false, p);
+    draw_key(&mut c, 80, 97, 32, 13, "SHF", false, false, p);
+    draw_key(&mut c, 116, 97, 32, 13, "RPT", false, false, p);
+    draw_key(&mut c, 223, 97, 44, 13, "OPEN", false, false, p);
     c
 }
 
@@ -196,11 +201,13 @@ fn draw_original_eq(skin: &Skin, demo: &DemoState) -> Canvas {
         v[1..].copy_from_slice(&demo.eq_db);
         v
     };
-    // 0 dB centre reference across the deck.
-    c.hline(12, 54, 252, p.line);
+    c.text(2, 20, "+12", p.tertiary);
+    c.text(6, 50, "0", p.tertiary);
+    c.text(2, 80, "-12", p.tertiary);
+    c.hline(28, 54, 239, p.line);
     draw_eq_curve(&mut c, &values, p);
     for (i, label) in labels.iter().enumerate() {
-        let x = 10 + i as i32 * 24;
+        let x = 28 + i as i32 * 21;
         draw_slider(&mut c, x, 22, 64, values[i], i == 0, p);
         let tw = text_width(label) as i32;
         c.text(x + (14 - tw) / 2, 96, label, p.muted);
@@ -235,10 +242,10 @@ fn draw_original_playlist(skin: &Skin, demo: &DemoState) -> Canvas {
 
     c.fill_rect(1, 92, 273, 23, p.panel);
     c.hline(1, 92, 273, p.line);
-    draw_key(&mut c, 8, 98, 28, 12, "ADD", false, false, p);
-    draw_key(&mut c, 40, 98, 28, 12, "REM", false, false, p);
-    draw_key(&mut c, 72, 98, 28, 12, "CLR", false, false, p);
-    c.text(214, 100, "03:48", p.ink);
+    draw_key(&mut c, 8, 98, 32, 13, "ADD", false, false, p);
+    draw_key(&mut c, 44, 98, 32, 13, "REM", false, false, p);
+    draw_key(&mut c, 80, 98, 32, 13, "CLR", false, false, p);
+    c.text(232, 100, "03:48", p.ink);
     c
 }
 
@@ -419,7 +426,7 @@ fn draw_slider(
 fn draw_eq_curve(c: &mut Canvas, values: &[f32; 11], p: &crate::model::Palette) {
     let mut prev: Option<(i32, i32)> = None;
     for (i, db) in values.iter().enumerate().skip(1) {
-        let x = 10 + i as i32 * 24 + 7;
+        let x = 28 + i as i32 * 21 + 7;
         let t = ((db + 12.0) / 24.0).clamp(0.0, 1.0);
         let y = 22 + ((1.0 - t) * 56.0).round() as i32;
         if let Some((px, py)) = prev {

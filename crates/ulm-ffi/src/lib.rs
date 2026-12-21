@@ -941,7 +941,7 @@ mod tests {
                 UlmSkinToken::UlmSkinAccent,
                 rgb.as_mut_ptr()
             ));
-            assert_eq!(rgb, [0xD9, 0x54, 0x1E]);
+            assert_eq!(rgb, [0xD9, 0x4E, 0x1F]);
 
             let mut width = 0u32;
             let mut height = 0u32;

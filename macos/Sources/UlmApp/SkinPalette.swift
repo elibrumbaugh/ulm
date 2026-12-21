@@ -33,21 +33,21 @@ struct SkinPalette {
         panel: hex(0xEAE7E0),
         ink: hex(0x1A1A1A),
         muted: hex(0x5C5953),
-        line: hex(0xCFCAC0),
-        accent: hex(0xD9541E),
+        line: hex(0xD4CFC5),
+        accent: hex(0xD94E1F),
         ok: hex(0x2F7D57),
-        visBg: hex(0x141414),
+        visBg: hex(0x111111),
         playlistNormal: hex(0xC8C4BA),
         playlistCurrent: hex(0xF3F1EC),
         playlistBg: hex(0x0E0E0E),
         playlistSelected: hex(0x2A2A2A),
-        frame: hex(0xB8B2A7),
-        tertiary: hex(0x8C877E),
-        key: hex(0xE3DFD7),
-        keyLine: hex(0xC5BFB4),
+        frame: hex(0xC0BAB0),
+        tertiary: hex(0x6B6760),
+        key: hex(0xF7F5F0),
+        keyLine: hex(0xC2BCB1),
         pressed: hex(0xDBD6CC),
         visFg: hex(0xE8E4DC),
-        amber: hex(0xC9931B),
+        amber: hex(0xD94E1F),
         name: "Ulm Studio",
         isClassic: false,
         mainSprite: nil,
@@ -191,6 +191,19 @@ enum StudioType {
                 tracking: tracking
             )
         ).width
+    }
+
+    static func drawRight(
+        _ text: String,
+        right: CGFloat,
+        y: CGFloat,
+        color: NSColor,
+        size: CGFloat,
+        weight: NSFont.Weight = .medium,
+        digits: Bool = false
+    ) {
+        let w = width(text, size: size, weight: weight, digits: digits)
+        draw(text, at: NSPoint(x: right - w, y: y), color: color, size: size, weight: weight, digits: digits)
     }
 
     static func ellipsize(_ text: String, maxWidth: CGFloat, size: CGFloat, weight: NSFont.Weight = .medium) -> String {
