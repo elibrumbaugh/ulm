@@ -58,26 +58,61 @@ func drawIcon(size: Int) -> NSBitmapImageRep {
 
     NSGraphicsContext.current?.saveGraphicsState()
     aperturePath.addClip()
+    if size <= 32 {
+        ctx.setShouldAntialias(false)
+    }
     NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
-    let bars = 9
-    let gap = aperture.width * 0.035
-    let barW = (aperture.width * 0.42 - gap * CGFloat(bars - 1)) / CGFloat(bars)
-    let heights: [CGFloat] = [0.28, 0.46, 0.72, 0.54, 0.88, 0.40, 0.62, 0.34, 0.22]
-    let padY = aperture.height * 0.18
-    let maxBarH = aperture.height - padY * 2
-    let peak = heights.max() ?? 1
+    let heights: [CGFloat] = [0.42, 0.76, 0.56, 0.34]
+    let bars = heights.count
+    let padX: CGFloat
+    let playReserve: CGFloat
+    let gap: CGFloat
+    let barW: CGFloat
+    if size <= 16 {
+        padX = 1
+        playReserve = 4
+        gap = 1
+        barW = 1
+    } else if size <= 32 {
+        padX = 2
+        playReserve = 8
+        gap = 1
+        barW = 2
+    } else {
+        padX = aperture.width * 0.10
+        playReserve = aperture.width * 0.36
+        let field = aperture.width - padX - playReserve
+        gap = field * 0.16
+        barW = (field - gap * CGFloat(bars - 1)) / CGFloat(bars)
+    }
+    let padY = max(1, aperture.height * 0.12)
+    let innerH = aperture.height - padY * 2
+    let barRadius = size <= 32 ? 0 : min(max(s / 340, 0.4), 1.5)
     for i in 0..<bars {
-        let h = maxBarH * (heights[i] / peak)
-        let x = aperture.minX + aperture.width * 0.08 + CGFloat(i) * (barW + gap)
-        let y = aperture.minY + padY
-        NSRect(x: x, y: y, width: barW, height: h).fill()
+        var h = innerH * heights[i]
+        var x = aperture.minX + padX + CGFloat(i) * (barW + gap)
+        var y = aperture.minY + padY
+        var w = barW
+        if size <= 32 {
+            x = x.rounded()
+            y = y.rounded()
+            w = max(1, w.rounded())
+            h = max(1, h.rounded())
+        }
+        let rect = NSRect(x: x, y: y, width: w, height: h)
+        if barRadius > 0 {
+            NSBezierPath(roundedRect: rect, xRadius: barRadius, yRadius: barRadius).fill()
+        } else {
+            rect.fill()
+        }
     }
     NSGraphicsContext.current?.restoreGraphicsState()
+    ctx.setShouldAntialias(true)
 
     let play = NSBezierPath()
-    let cx = aperture.minX + aperture.width * 0.74
+    let cx = aperture.minX + aperture.width * (size <= 32 ? 0.78 : 0.76)
     let cy = aperture.midY
-    let tri = aperture.height * 0.28
+    let tri = aperture.height * (size <= 32 ? 0.32 : 0.26)
     play.move(to: NSPoint(x: cx - tri * 0.45, y: cy - tri))
     play.line(to: NSPoint(x: cx + tri * 0.85, y: cy))
     play.line(to: NSPoint(x: cx - tri * 0.45, y: cy + tri))
