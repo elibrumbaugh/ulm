@@ -37,20 +37,20 @@ playlist_height = 116
 scale = "integer"
 
 [palette]
-canvas = "#C8C3B8"
-panel  = "#B7B2A8"
-ink    = "#2A2926"
-muted  = "#6B675F"
-line   = "#9C978D"
-accent = "#D9782E"
-ok     = "#3D8A58"
-vis_bg = "#242320"
+canvas = "#F3F1EC"
+panel  = "#EAE7E0"
+ink    = "#1A1A1A"
+muted  = "#5C5953"
+line   = "#CFCAC0"
+accent = "#D9541E"
+ok     = "#2F7D57"
+vis_bg = "#141414"
 
 [playlist]
 normal = "#C8C4BA"
-current = "#FFFFFF"
-normal_bg = "#1E1E1C"
-selected_bg = "#3D8A58"
+current = "#F3F1EC"
+normal_bg = "#0E0E0E"
+selected_bg = "#2A2A2A"
 font = "Ulm Sans"
 ```
 
@@ -70,15 +70,17 @@ other metric values.
 
 - `canvas` — window fill
 - `panel` — recessed controls and title strip
-- `ink` — primary type and 1 px structure
+- `ink` — primary type
 - `muted` — secondary labels
 - `line` — hairlines
-- `accent` — play / active (warm orange)
-- `ok` — meters, time, enabled toggles (green)
+- `accent` — Play only (vermilion)
+- `ok` — quiet enabled indicator
 - `vis_bg` — visualizer well
 
-Orange and green are functional, not decorative. Do not use them as large
-fills.
+Optional keys `frame`, `tertiary`, `key`, `key_line`, `pressed`, `vis_fg`,
+and `amber` refine the Ulm Studio faceplate. Unknown keys are ignored.
+
+Vermilion is reserved for Play. Do not flood the window with accent colour.
 
 ## Scaling
 

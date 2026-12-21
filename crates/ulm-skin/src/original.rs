@@ -50,6 +50,13 @@ struct PaletteFile {
     accent: String,
     ok: String,
     vis_bg: String,
+    frame: Option<String>,
+    tertiary: Option<String>,
+    key: Option<String>,
+    key_line: Option<String>,
+    pressed: Option<String>,
+    vis_fg: Option<String>,
+    amber: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -99,7 +106,7 @@ pub fn skin_from_toml(text: &str) -> Result<Skin, OriginalSkinError> {
             return Err(OriginalSkinError::Invalid(format!("unknown format {fmt}")));
         }
     }
-    let palette = Palette {
+    let mut palette = Palette {
         canvas: hex("canvas", &file.palette.canvas)?,
         panel: hex("panel", &file.palette.panel)?,
         ink: hex("ink", &file.palette.ink)?,
@@ -108,7 +115,15 @@ pub fn skin_from_toml(text: &str) -> Result<Skin, OriginalSkinError> {
         accent: hex("accent", &file.palette.accent)?,
         ok: hex("ok", &file.palette.ok)?,
         vis_bg: hex("vis_bg", &file.palette.vis_bg)?,
+        ..Palette::default()
     };
+    palette.frame = optional_hex("frame", file.palette.frame.as_deref(), palette.line)?;
+    palette.tertiary = optional_hex("tertiary", file.palette.tertiary.as_deref(), palette.muted)?;
+    palette.key = optional_hex("key", file.palette.key.as_deref(), palette.panel)?;
+    palette.key_line = optional_hex("key_line", file.palette.key_line.as_deref(), palette.line)?;
+    palette.pressed = optional_hex("pressed", file.palette.pressed.as_deref(), palette.panel)?;
+    palette.vis_fg = optional_hex("vis_fg", file.palette.vis_fg.as_deref(), palette.canvas)?;
+    palette.amber = optional_hex("amber", file.palette.amber.as_deref(), palette.accent)?;
     let mut playlist = PlaylistColors::default();
     if let Some(p) = file.playlist {
         if let Some(v) = p.normal {
@@ -131,10 +146,10 @@ pub fn skin_from_toml(text: &str) -> Result<Skin, OriginalSkinError> {
     vis.colors[0] = palette.vis_bg;
     vis.colors[1] = palette.muted;
     for slot in vis.colors.iter_mut().take(18).skip(2) {
-        *slot = palette.ok;
+        *slot = palette.vis_fg;
     }
     for slot in vis.colors.iter_mut().skip(18) {
-        *slot = palette.accent;
+        *slot = palette.amber;
     }
 
     Ok(Skin {
@@ -155,6 +170,13 @@ pub fn skin_from_toml(text: &str) -> Result<Skin, OriginalSkinError> {
 fn hex(field: &str, value: &str) -> Result<Rgb, OriginalSkinError> {
     Rgb::parse_hex(value)
         .ok_or_else(|| OriginalSkinError::Invalid(format!("{field} is not #RRGGBB")))
+}
+
+fn optional_hex(field: &str, value: Option<&str>, fallback: Rgb) -> Result<Rgb, OriginalSkinError> {
+    match value {
+        Some(value) => hex(field, value),
+        None => Ok(fallback),
+    }
 }
 
 #[cfg(test)]

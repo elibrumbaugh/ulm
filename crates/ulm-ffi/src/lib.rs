@@ -941,7 +941,7 @@ mod tests {
                 UlmSkinToken::UlmSkinAccent,
                 rgb.as_mut_ptr()
             ));
-            assert_eq!(rgb, [0xD9, 0x78, 0x2E]);
+            assert_eq!(rgb, [0xD9, 0x54, 0x1E]);
 
             let mut width = 0u32;
             let mut height = 0u32;
@@ -971,7 +971,13 @@ mod tests {
     }
 
     fn tempfile_dir() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ulm-ffi-{}", std::process::id()));
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "ulm-ffi-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         let _ = std::fs::create_dir_all(&dir);
         dir
     }

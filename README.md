@@ -6,8 +6,8 @@ a playlist editor, visualizers, skins, keyboard-first control, a tiny
 footprint, and instant startup.
 
 The name refers to the Ulm School of Design. The default skin, **Ulm Studio**,
-is an original Rams-minded layout: warm greys, honest controls, orange and
-green used only as functional signals.
+is an original Rams-minded layout: bone faceplate, charcoal instruments,
+vermilion reserved for Play.
 
 This repository is the shared Rust core plus the v1 macOS AppKit shell.
 A Windows shell comes next. Linux and mobile are later.
@@ -95,8 +95,11 @@ macOS AppKit proofs:
 - [`docs/renders/macos/main.png`](docs/renders/macos/main.png)
 - [`docs/renders/macos/main-2x.png`](docs/renders/macos/main-2x.png)
 - [`docs/renders/macos/main-shade.png`](docs/renders/macos/main-shade.png)
+- [`docs/renders/macos/main-shade-2x.png`](docs/renders/macos/main-shade-2x.png)
 - [`docs/renders/macos/eq.png`](docs/renders/macos/eq.png)
+- [`docs/renders/macos/eq-2x.png`](docs/renders/macos/eq-2x.png)
 - [`docs/renders/macos/playlist.png`](docs/renders/macos/playlist.png)
+- [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
 - [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
 
 ## Skins

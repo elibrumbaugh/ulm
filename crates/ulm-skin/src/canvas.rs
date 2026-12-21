@@ -76,6 +76,45 @@ impl Canvas {
         }
     }
 
+    /// Blend `color` over the existing pixel.
+    pub fn blend(&mut self, x: i32, y: i32, color: Rgb, alpha: u8) {
+        if x < 0 || y < 0 {
+            return;
+        }
+        let (x, y) = (x as u32, y as u32);
+        if x >= self.width || y >= self.height {
+            return;
+        }
+        let i = ((y * self.width + x) * 4) as usize;
+        let a = alpha as u16;
+        let ia = 255 - a;
+        self.rgba[i] = ((color.r as u16 * a + self.rgba[i] as u16 * ia) / 255) as u8;
+        self.rgba[i + 1] = ((color.g as u16 * a + self.rgba[i + 1] as u16 * ia) / 255) as u8;
+        self.rgba[i + 2] = ((color.b as u16 * a + self.rgba[i + 2] as u16 * ia) / 255) as u8;
+        self.rgba[i + 3] = 255;
+    }
+
+    /// Filled rounded rectangle with a 2 px corner cut.
+    pub fn fill_round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Rgb) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        self.fill_rect(x + 1, y, w - 2, h, color);
+        self.fill_rect(x, y + 1, w, h - 2, color);
+    }
+
+    /// Hairline rounded rectangle.
+    pub fn stroke_round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Rgb) {
+        if w <= 2 || h <= 2 {
+            self.stroke_rect(x, y, w, h, color);
+            return;
+        }
+        self.hline(x + 1, y, w - 2, color);
+        self.hline(x + 1, y + h - 1, w - 2, color);
+        self.vline(x, y + 1, h - 2, color);
+        self.vline(x + w - 1, y + 1, h - 2, color);
+    }
+
     /// Horizontal line.
     pub fn hline(&mut self, x: i32, y: i32, w: i32, color: Rgb) {
         for xx in x..x + w {

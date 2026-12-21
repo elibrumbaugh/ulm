@@ -151,6 +151,34 @@ enum UlmSkinToken {
    * Playlist selected row.
    */
   UlmSkinPlaylistSelected = 11,
+  /**
+   * Outer window frame.
+   */
+  UlmSkinFrame = 12,
+  /**
+   * Tertiary labels.
+   */
+  UlmSkinTertiary = 13,
+  /**
+   * Matte key cap.
+   */
+  UlmSkinKey = 14,
+  /**
+   * Key hairline.
+   */
+  UlmSkinKeyLine = 15,
+  /**
+   * Pressed key cap.
+   */
+  UlmSkinPressed = 16,
+  /**
+   * Visualizer foreground.
+   */
+  UlmSkinVisFg = 17,
+  /**
+   * Warm amber indicator.
+   */
+  UlmSkinAmber = 18,
 };
 typedef int32_t UlmSkinToken;
 

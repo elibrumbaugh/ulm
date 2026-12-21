@@ -129,78 +129,90 @@ fn render_original(skin: &Skin, target: RenderTarget, demo: &DemoState) -> Canva
 fn draw_original_main(skin: &Skin, demo: &DemoState) -> Canvas {
     let p = &skin.palette;
     let mut c = Canvas::new(MAIN_WIDTH, MAIN_HEIGHT, p.canvas);
-    // Outer hairline and title strip.
-    c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.ink);
+    c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.frame);
     c.fill_rect(1, 1, 273, 13, p.panel);
     c.hline(1, 14, 273, p.line);
-    c.text(6, 4, "ULM", p.ink);
-    c.text(232, 4, "STUDIO", p.muted);
+    c.text(8, 4, "ULM", p.tertiary);
+    draw_key(&mut c, 238, 3, 14, 9, "–", false, false, p);
+    draw_key(&mut c, 254, 3, 14, 9, "×", false, false, p);
 
     // Time well.
     c.fill_rect(8, 20, 62, 16, p.vis_bg);
-    c.stroke_rect(8, 20, 62, 16, p.line);
-    c.text(14, 24, &demo.elapsed, p.ok);
+    c.stroke_rect(8, 20, 62, 16, p.frame);
+    c.text(16, 24, &demo.elapsed, p.vis_fg);
 
     // Title.
     c.text(78, 22, &clip_text(&demo.title, 30), p.ink);
     c.text(78, 32, "LOCAL  LOSSLESS", p.muted);
 
-    // Spectrum well, 76×16 classic vis size, placed with honest margins.
+    // Spectrum well.
     let vis_x = 8;
     let vis_y = 42;
     c.fill_rect(vis_x, vis_y, 76, 16, p.vis_bg);
-    c.stroke_rect(vis_x, vis_y, 76, 16, p.line);
-    draw_spectrum(&mut c, vis_x + 1, vis_y + 1, 74, 14, demo, p.ok, p.accent);
+    c.stroke_rect(vis_x, vis_y, 76, 16, p.frame);
+    draw_spectrum(
+        &mut c,
+        vis_x + 2,
+        vis_y + 2,
+        72,
+        12,
+        demo,
+        p.vis_fg,
+        p.amber,
+    );
 
-    // Status cluster.
-    c.text(92, 44, "PLAY", p.accent);
-    c.text(122, 44, "EQ", p.ok);
-    c.text(140, 44, "PL", p.ok);
-    c.text(160, 44, &format!("/ {}", demo.duration), p.muted);
+    c.text(92, 45, "PLAY", p.accent);
+    c.text(122, 45, "EQ", p.muted);
+    c.fill_rect(134, 48, 3, 3, p.ok);
+    c.text(140, 45, "PL", p.muted);
+    c.fill_rect(152, 48, 3, 3, p.ok);
+    c.text(162, 45, &format!("/ {}", demo.duration), p.tertiary);
 
-    // Seek.
-    c.fill_rect(8, 64, 259, 8, p.panel);
-    c.stroke_rect(8, 64, 259, 8, p.line);
-    c.fill_rect(9, 65, 92, 6, p.ok);
-    c.fill_rect(98, 63, 5, 10, p.ink);
+    // Seek: thin recessed slot.
+    c.fill_rect(8, 66, 259, 3, p.panel);
+    c.hline(8, 66, 259, p.line);
+    c.hline(8, 68, 259, p.line);
+    c.fill_rect(8, 66, 92, 3, p.ink);
+    c.fill_round_rect(96, 63, 7, 9, p.canvas);
+    c.stroke_round_rect(96, 63, 7, 9, p.key_line);
+    c.vline(99, 65, 5, p.ink);
 
-    // Transport.
     draw_transport_button(&mut c, 8, 80, TransportIcon::Prev, false, p);
     draw_transport_button(&mut c, 36, 80, TransportIcon::Play, true, p);
     draw_transport_button(&mut c, 64, 80, TransportIcon::Pause, false, p);
     draw_transport_button(&mut c, 92, 80, TransportIcon::Stop, false, p);
     draw_transport_button(&mut c, 120, 80, TransportIcon::Next, false, p);
 
-    // Volume.
-    c.text(154, 78, "VOL", p.muted);
-    c.fill_rect(154, 88, 70, 6, p.panel);
-    c.stroke_rect(154, 88, 70, 6, p.line);
-    c.fill_rect(155, 89, 44, 4, p.ok);
-    c.fill_rect(196, 86, 4, 10, p.ink);
+    c.text(154, 78, "VOL", p.tertiary);
+    c.fill_rect(154, 90, 70, 2, p.panel);
+    c.hline(154, 90, 70, p.line);
+    c.fill_rect(154, 90, 44, 2, p.ink);
+    c.fill_round_rect(194, 87, 7, 8, p.canvas);
+    c.stroke_round_rect(194, 87, 7, 8, p.key_line);
 
-    // Window toggles.
-    draw_toggle(&mut c, 232, 80, "EQ", true, p);
-    draw_toggle(&mut c, 252, 80, "PL", true, p);
+    draw_toggle(&mut c, 232, 82, "EQ", true, p);
+    draw_toggle(&mut c, 252, 82, "PL", true, p);
 
-    // Footer rule.
     c.hline(1, 102, 273, p.line);
-    c.text(8, 105, "SHUFFLE", p.muted);
-    c.text(62, 105, "REPEAT", p.muted);
-    c.text(210, 105, "44.1", p.muted);
+    draw_key(&mut c, 8, 105, 42, 9, "SHUFFLE", false, false, p);
+    draw_key(&mut c, 54, 105, 40, 9, "REPEAT", false, false, p);
+    draw_key(&mut c, 98, 105, 28, 9, "OPEN", false, false, p);
+    c.text(230, 106, "44.1", p.tertiary);
     c
 }
 
 fn draw_original_eq(skin: &Skin, demo: &DemoState) -> Canvas {
     let p = &skin.palette;
     let mut c = Canvas::new(MAIN_WIDTH, MAIN_HEIGHT, p.canvas);
-    c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.ink);
+    c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.frame);
     c.fill_rect(1, 1, 273, 13, p.panel);
     c.hline(1, 14, 273, p.line);
-    c.text(6, 4, "EQUALIZER", p.ink);
-    draw_toggle(&mut c, 200, 2, "ON", true, p);
-    draw_toggle(&mut c, 232, 2, "PRE", true, p);
+    c.text(8, 4, "EQUALIZER", p.tertiary);
+    draw_toggle(&mut c, 156, 3, "ON", true, p);
+    draw_key(&mut c, 178, 3, 42, 9, "PRESET", false, false, p);
+    draw_key(&mut c, 238, 3, 14, 9, "–", false, false, p);
+    draw_key(&mut c, 254, 3, 14, 9, "×", false, false, p);
 
-    // Preamp + 10 bands.
     let labels = [
         "PRE", "60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K",
     ];
@@ -210,9 +222,12 @@ fn draw_original_eq(skin: &Skin, demo: &DemoState) -> Canvas {
         v[1..].copy_from_slice(&demo.eq_db);
         v
     };
+    // 0 dB centre reference across the deck.
+    c.hline(12, 54, 252, p.line);
+    draw_eq_curve(&mut c, &values, p);
     for (i, label) in labels.iter().enumerate() {
         let x = 10 + i as i32 * 24;
-        draw_slider(&mut c, x, 22, 70, values[i], p);
+        draw_slider(&mut c, x, 22, 64, values[i], i == 0, p);
         let tw = text_width(label) as i32;
         c.text(x + (14 - tw) / 2, 96, label, p.muted);
     }
@@ -223,14 +238,16 @@ fn draw_original_playlist(skin: &Skin, demo: &DemoState) -> Canvas {
     let p = &skin.palette;
     let pl = &skin.playlist;
     let mut c = Canvas::new(MAIN_WIDTH, MAIN_HEIGHT, p.canvas);
-    c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.ink);
+    c.stroke_rect(0, 0, MAIN_WIDTH as i32, MAIN_HEIGHT as i32, p.frame);
     c.fill_rect(1, 1, 273, 13, p.panel);
     c.hline(1, 14, 273, p.line);
-    c.text(6, 4, "PLAYLIST", p.ink);
-    c.text(214, 4, "5 ITEMS", p.muted);
+    c.text(8, 4, "PLAYLIST", p.tertiary);
+    c.text(168, 4, "5 ITEMS", p.muted);
+    draw_key(&mut c, 238, 3, 14, 9, "–", false, false, p);
+    draw_key(&mut c, 254, 3, 14, 9, "×", false, false, p);
 
     c.fill_rect(6, 18, 263, 72, pl.normal_bg);
-    c.stroke_rect(6, 18, 263, 72, p.line);
+    c.stroke_rect(6, 18, 263, 72, p.frame);
     for (i, row) in demo.playlist.iter().enumerate() {
         let y = 20 + i as i32 * 13;
         if i == demo.selected {
@@ -242,11 +259,10 @@ fn draw_original_playlist(skin: &Skin, demo: &DemoState) -> Canvas {
     }
 
     c.hline(1, 94, 273, p.line);
-    c.text(8, 100, "ADD", p.ink);
-    c.text(36, 100, "REM", p.ink);
-    c.text(68, 100, "SEL", p.ink);
-    c.text(100, 100, "MISC", p.muted);
-    c.text(200, 100, "03:48", p.ok);
+    draw_key(&mut c, 8, 99, 26, 12, "ADD", false, false, p);
+    draw_key(&mut c, 38, 99, 26, 12, "REM", false, false, p);
+    draw_key(&mut c, 68, 99, 26, 12, "CLR", false, false, p);
+    c.text(214, 101, "03:48", p.ink);
     c
 }
 
@@ -317,7 +333,7 @@ fn render_classic(skin: &Skin, target: RenderTarget, demo: &DemoState) -> Canvas
                 c.fill(p.panel);
             }
             for (i, db) in demo.eq_db.iter().enumerate() {
-                draw_slider(&mut c, 78 + i as i32 * 18, 38, 63, *db, p);
+                draw_slider(&mut c, 78 + i as i32 * 18, 38, 63, *db, false, p);
             }
         }
         RenderTarget::Playlist => {
@@ -391,27 +407,75 @@ fn draw_spectrum(
     let gap = 1;
     let bw = ((w - gap * (bars - 1)) / bars).max(1);
     for (i, value) in demo.spectrum.iter().enumerate() {
-        let bh = ((*value).clamp(0.0, 1.0) * (h - 1) as f32).round() as i32;
+        let bh = ((*value).clamp(0.0, 1.0) * h as f32).round() as i32;
+        let bh = bh.clamp(0, h);
         let bx = x + i as i32 * (bw + gap);
-        let color = if *value > 0.66 { high } else { low };
-        c.fill_rect(bx, y + h - bh, bw, bh, color);
+        if bx + bw > x + w {
+            break;
+        }
+        let color = if *value > 0.72 { high } else { low };
+        c.fill_rect(bx, y + h - bh, bw.min(x + w - bx), bh, color);
     }
 }
 
-fn draw_slider(c: &mut Canvas, x: i32, y: i32, h: i32, db: f32, p: &crate::model::Palette) {
-    c.fill_rect(x + 5, y, 4, h, p.panel);
-    c.stroke_rect(x + 5, y, 4, h, p.line);
+fn draw_slider(
+    c: &mut Canvas,
+    x: i32,
+    y: i32,
+    h: i32,
+    db: f32,
+    preamp: bool,
+    p: &crate::model::Palette,
+) {
+    c.fill_rect(x + 6, y, 2, h, p.panel);
+    c.vline(x + 6, y, h, p.line);
+    for tick in 0..=4 {
+        let ty = y + tick * (h / 4);
+        c.hline(x + 3, ty, 8, p.line);
+    }
     let t = ((db + 12.0) / 24.0).clamp(0.0, 1.0);
     let knob_y = y + ((1.0 - t) * (h - 8) as f32).round() as i32;
-    // Fill from centre.
-    let mid = y + h / 2;
-    if knob_y + 4 < mid {
-        c.fill_rect(x + 6, knob_y + 4, 2, mid - (knob_y + 4), p.ok);
-    } else {
-        c.fill_rect(x + 6, mid, 2, knob_y + 4 - mid, p.accent);
+    c.fill_round_rect(x, knob_y, 14, 8, p.canvas);
+    c.stroke_round_rect(x, knob_y, 14, 8, p.key_line);
+    c.hline(x + 2, knob_y + 4, 10, if preamp { p.accent } else { p.ink });
+}
+
+fn draw_eq_curve(c: &mut Canvas, values: &[f32; 11], p: &crate::model::Palette) {
+    let mut prev: Option<(i32, i32)> = None;
+    for (i, db) in values.iter().enumerate().skip(1) {
+        let x = 10 + i as i32 * 24 + 7;
+        let t = ((db + 12.0) / 24.0).clamp(0.0, 1.0);
+        let y = 22 + ((1.0 - t) * 56.0).round() as i32;
+        if let Some((px, py)) = prev {
+            draw_soft_line(c, px, py, x, y, p.accent);
+        }
+        prev = Some((x, y));
     }
-    c.fill_rect(x, knob_y, 14, 8, p.ink);
-    c.fill_rect(x + 1, knob_y + 1, 12, 6, p.canvas);
+}
+
+fn draw_soft_line(c: &mut Canvas, x0: i32, y0: i32, x1: i32, y1: i32, color: Rgb) {
+    let dx = (x1 - x0).abs();
+    let dy = (y1 - y0).abs();
+    let sx = if x0 < x1 { 1 } else { -1 };
+    let sy = if y0 < y1 { 1 } else { -1 };
+    let mut err = dx - dy;
+    let mut x = x0;
+    let mut y = y0;
+    loop {
+        c.blend(x, y, color, 90);
+        if x == x1 && y == y1 {
+            break;
+        }
+        let e2 = 2 * err;
+        if e2 > -dy {
+            err -= dy;
+            x += sx;
+        }
+        if e2 < dx {
+            err += dx;
+            y += sy;
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -431,8 +495,8 @@ fn draw_transport_button(
     active: bool,
     p: &crate::model::Palette,
 ) {
-    c.fill_rect(x, y, 24, 16, if active { p.accent } else { p.panel });
-    c.stroke_rect(x, y, 24, 16, p.ink);
+    c.fill_round_rect(x, y, 24, 16, if active { p.accent } else { p.key });
+    c.stroke_round_rect(x, y, 24, 16, if active { p.accent } else { p.key_line });
     let ink = if active { p.canvas } else { p.ink };
     match icon {
         TransportIcon::Prev => {
@@ -461,12 +525,34 @@ fn draw_triangle(c: &mut Canvas, x: i32, cy: i32, dir: i32, color: Rgb) {
 }
 
 fn draw_toggle(c: &mut Canvas, x: i32, y: i32, label: &str, on: bool, p: &crate::model::Palette) {
-    c.fill_rect(x, y, 18, 10, if on { p.ok } else { p.panel });
-    c.stroke_rect(x, y, 18, 10, p.ink);
+    draw_key(c, x, y, 18, 10, label, on, false, p);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_key(
+    c: &mut Canvas,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    label: &str,
+    on: bool,
+    pressed: bool,
+    p: &crate::model::Palette,
+) {
+    let fill = if pressed {
+        p.pressed
+    } else if on {
+        p.ink
+    } else {
+        p.key
+    };
+    c.fill_round_rect(x, y, w, h, fill);
+    c.stroke_round_rect(x, y, w, h, if on { p.ink } else { p.key_line });
     let tw = text_width(label) as i32;
     c.text(
-        x + (18 - tw) / 2,
-        y + 2,
+        x + (w - tw) / 2,
+        y + ((h - 7) / 2).max(1),
         label,
         if on { p.canvas } else { p.ink },
     );

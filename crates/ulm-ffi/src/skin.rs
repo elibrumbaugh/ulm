@@ -40,6 +40,20 @@ pub enum UlmSkinToken {
     UlmSkinPlaylistBg = 10,
     /// Playlist selected row.
     UlmSkinPlaylistSelected = 11,
+    /// Outer window frame.
+    UlmSkinFrame = 12,
+    /// Tertiary labels.
+    UlmSkinTertiary = 13,
+    /// Matte key cap.
+    UlmSkinKey = 14,
+    /// Key hairline.
+    UlmSkinKeyLine = 15,
+    /// Pressed key cap.
+    UlmSkinPressed = 16,
+    /// Visualizer foreground.
+    UlmSkinVisFg = 17,
+    /// Warm amber indicator.
+    UlmSkinAmber = 18,
 }
 
 /// Compact window to rasterise.
@@ -299,6 +313,13 @@ fn token_rgb(skin: &Skin, token: UlmSkinToken) -> Rgb {
         UlmSkinToken::UlmSkinPlaylistCurrent => skin.playlist.current,
         UlmSkinToken::UlmSkinPlaylistBg => skin.playlist.normal_bg,
         UlmSkinToken::UlmSkinPlaylistSelected => skin.playlist.selected_bg,
+        UlmSkinToken::UlmSkinFrame => p.frame,
+        UlmSkinToken::UlmSkinTertiary => p.tertiary,
+        UlmSkinToken::UlmSkinKey => p.key,
+        UlmSkinToken::UlmSkinKeyLine => p.key_line,
+        UlmSkinToken::UlmSkinPressed => p.pressed,
+        UlmSkinToken::UlmSkinVisFg => p.vis_fg,
+        UlmSkinToken::UlmSkinAmber => p.amber,
     }
 }
 

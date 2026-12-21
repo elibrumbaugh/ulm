@@ -54,5 +54,5 @@ Playback itself falls back to headless when no device is present.
 ## Design posture
 
 Compact windows are 275×116 at 1×. Keyboard comes first. The default visual
-language is Ulm Studio: warm grey, charcoal type, orange for play, green for
-meters. See the compact-player-design skill before changing chrome.
+language is Ulm Studio: bone faceplate, charcoal instruments, vermilion for
+Play. See the compact-player-design skill before changing chrome.

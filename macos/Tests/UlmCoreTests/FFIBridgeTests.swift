@@ -38,8 +38,8 @@ final class FFIBridgeTests: XCTestCase {
         XCTAssertEqual(skin?.isClassic, false)
         let accent = skin?.rgb(5)
         XCTAssertEqual(accent?.0, 0xD9)
-        XCTAssertEqual(accent?.1, 0x78)
-        XCTAssertEqual(accent?.2, 0x2E)
+        XCTAssertEqual(accent?.1, 0x54)
+        XCTAssertEqual(accent?.2, 0x1E)
     }
 
     private func writeTone() throws -> URL {

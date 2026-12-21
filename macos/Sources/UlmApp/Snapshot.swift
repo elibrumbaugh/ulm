@@ -27,6 +27,15 @@ enum Snapshot {
 
         controller.scale = .two
         try write(view: main, size: NSSize(width: 550, height: 232), to: directory.appendingPathComponent("main-2x.png"))
+        controller.mainShaded = true
+        try write(view: main, size: NSSize(width: 550, height: 28), to: directory.appendingPathComponent("main-shade-2x.png"))
+        controller.mainShaded = false
+        try write(view: eq, size: NSSize(width: 550, height: 232), to: directory.appendingPathComponent("eq-2x.png"))
+        try write(
+            view: playlist,
+            size: NSSize(width: 550, height: 232),
+            to: directory.appendingPathComponent("playlist-2x.png")
+        )
         controller.scale = .one
 
         let settings = SettingsModel(player: controller)

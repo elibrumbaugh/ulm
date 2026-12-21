@@ -1,6 +1,6 @@
 # Ulm Studio — original default skin.
-# Restrained warm greys, honest controls, orange and green used only as
-# functional signals. No third-party artwork.
+# Warm bone faceplate, matte charcoal apertures, vermilion reserved for Play.
+# No third-party artwork.
 
 format = "ulm-skin"
 version = "0.1"
@@ -8,7 +8,7 @@ version = "0.1"
 [meta]
 name = "Ulm Studio"
 author = "Ulm"
-description = "Default compact skin. Warm light grey, matte charcoal type, orange for play, green for meters."
+description = "Default compact skin. Bone faceplate, charcoal instruments, vermilion Play."
 
 [metrics]
 main_width = 275
@@ -20,22 +20,29 @@ playlist_height = 116
 scale = "integer"
 
 [palette]
-canvas = "#C8C3B8"
-panel = "#B7B2A8"
-ink = "#2A2926"
-muted = "#6B675F"
-line = "#9C978D"
-accent = "#D9782E"
-ok = "#3D8A58"
-vis_bg = "#242320"
+canvas = "#F3F1EC"
+panel = "#EAE7E0"
+ink = "#1A1A1A"
+muted = "#5C5953"
+line = "#CFCAC0"
+accent = "#D9541E"
+ok = "#2F7D57"
+vis_bg = "#141414"
+frame = "#B8B2A7"
+tertiary = "#8C877E"
+key = "#E3DFD7"
+key_line = "#C5BFB4"
+pressed = "#DBD6CC"
+vis_fg = "#E8E4DC"
+amber = "#C9931B"
 
 [playlist]
 normal = "#C8C4BA"
-current = "#FFFFFF"
-normal_bg = "#1E1E1C"
-selected_bg = "#3D8A58"
+current = "#F3F1EC"
+normal_bg = "#0E0E0E"
+selected_bg = "#2A2A2A"
 font = "Ulm Sans"
 
 [type]
-face = "bitmap-5x7"
-tracking = 1
+face = "system"
+tracking = 0.4

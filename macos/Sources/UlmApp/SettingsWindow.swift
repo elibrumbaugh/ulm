@@ -62,7 +62,7 @@ struct SettingsView: View {
         }
         .padding(24)
         .frame(width: 420, height: 560)
-        .background(Color(red: 0.93, green: 0.92, blue: 0.90))
+        .background(Color(red: 243 / 255, green: 241 / 255, blue: 236 / 255))
     }
 
     private var header: some View {

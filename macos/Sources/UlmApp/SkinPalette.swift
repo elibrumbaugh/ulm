@@ -15,6 +15,13 @@ struct SkinPalette {
     var playlistCurrent: NSColor
     var playlistBg: NSColor
     var playlistSelected: NSColor
+    var frame: NSColor
+    var tertiary: NSColor
+    var key: NSColor
+    var keyLine: NSColor
+    var pressed: NSColor
+    var visFg: NSColor
+    var amber: NSColor
     var name: String
     var isClassic: Bool
     var mainSprite: NSImage?
@@ -22,18 +29,25 @@ struct SkinPalette {
     var playlistSprite: NSImage?
 
     static let studioFallback = SkinPalette(
-        canvas: NSColor(srgbRed: 200 / 255, green: 195 / 255, blue: 184 / 255, alpha: 1),
-        panel: NSColor(srgbRed: 183 / 255, green: 178 / 255, blue: 168 / 255, alpha: 1),
-        ink: NSColor(srgbRed: 42 / 255, green: 41 / 255, blue: 38 / 255, alpha: 1),
-        muted: NSColor(srgbRed: 107 / 255, green: 103 / 255, blue: 95 / 255, alpha: 1),
-        line: NSColor(srgbRed: 156 / 255, green: 151 / 255, blue: 141 / 255, alpha: 1),
-        accent: NSColor(srgbRed: 217 / 255, green: 120 / 255, blue: 46 / 255, alpha: 1),
-        ok: NSColor(srgbRed: 61 / 255, green: 138 / 255, blue: 88 / 255, alpha: 1),
-        visBg: NSColor(srgbRed: 36 / 255, green: 35 / 255, blue: 32 / 255, alpha: 1),
-        playlistNormal: NSColor(srgbRed: 200 / 255, green: 196 / 255, blue: 186 / 255, alpha: 1),
-        playlistCurrent: .white,
-        playlistBg: NSColor(srgbRed: 30 / 255, green: 30 / 255, blue: 28 / 255, alpha: 1),
-        playlistSelected: NSColor(srgbRed: 61 / 255, green: 138 / 255, blue: 88 / 255, alpha: 1),
+        canvas: hex(0xF3F1EC),
+        panel: hex(0xEAE7E0),
+        ink: hex(0x1A1A1A),
+        muted: hex(0x5C5953),
+        line: hex(0xCFCAC0),
+        accent: hex(0xD9541E),
+        ok: hex(0x2F7D57),
+        visBg: hex(0x141414),
+        playlistNormal: hex(0xC8C4BA),
+        playlistCurrent: hex(0xF3F1EC),
+        playlistBg: hex(0x0E0E0E),
+        playlistSelected: hex(0x2A2A2A),
+        frame: hex(0xB8B2A7),
+        tertiary: hex(0x8C877E),
+        key: hex(0xE3DFD7),
+        keyLine: hex(0xC5BFB4),
+        pressed: hex(0xDBD6CC),
+        visFg: hex(0xE8E4DC),
+        amber: hex(0xC9931B),
         name: "Ulm Studio",
         isClassic: false,
         mainSprite: nil,
@@ -65,6 +79,13 @@ struct SkinPalette {
             playlistCurrent: color(9),
             playlistBg: color(10),
             playlistSelected: color(11),
+            frame: color(12),
+            tertiary: color(13),
+            key: color(14),
+            keyLine: color(15),
+            pressed: color(16),
+            visFg: color(17),
+            amber: color(18),
             name: handle.name,
             isClassic: handle.isClassic,
             mainSprite: spriteImage(handle, "main.bmp"),
@@ -76,6 +97,15 @@ struct SkinPalette {
         }
         return palette
     }
+}
+
+private func hex(_ value: Int) -> NSColor {
+    NSColor(
+        srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+        green: CGFloat((value >> 8) & 0xFF) / 255,
+        blue: CGFloat(value & 0xFF) / 255,
+        alpha: 1
+    )
 }
 
 private func spriteImage(_ handle: UlmSkinHandle, _ name: String) -> NSImage? {
@@ -107,6 +137,95 @@ private func spriteImage(_ handle: UlmSkinHandle, _ name: String) -> NSImage? {
     return image
 }
 
+enum StudioType {
+    static func font(size: CGFloat, weight: NSFont.Weight = .medium, digits: Bool = false) -> NSFont {
+        if digits {
+            return NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+        }
+        return NSFont.systemFont(ofSize: size, weight: weight)
+    }
+
+    static func draw(
+        _ text: String,
+        at point: NSPoint,
+        color: NSColor,
+        size: CGFloat,
+        weight: NSFont.Weight = .medium,
+        digits: Bool = false,
+        tracking: CGFloat = 0
+    ) {
+        let attrs = attributes(color: color, size: size, weight: weight, digits: digits, tracking: tracking)
+        (text as NSString).draw(at: point, withAttributes: attrs)
+    }
+
+    static func drawCentered(
+        _ text: String,
+        in rect: NSRect,
+        color: NSColor,
+        size: CGFloat,
+        weight: NSFont.Weight = .medium,
+        digits: Bool = false
+    ) {
+        let attrs = attributes(color: color, size: size, weight: weight, digits: digits, tracking: 0)
+        let textSize = (text as NSString).size(withAttributes: attrs)
+        let point = NSPoint(
+            x: rect.midX - textSize.width / 2,
+            y: rect.midY - textSize.height / 2
+        )
+        (text as NSString).draw(at: point, withAttributes: attrs)
+    }
+
+    static func width(
+        _ text: String,
+        size: CGFloat,
+        weight: NSFont.Weight = .medium,
+        digits: Bool = false,
+        tracking: CGFloat = 0
+    ) -> CGFloat {
+        (text as NSString).size(
+            withAttributes: attributes(
+                color: .black,
+                size: size,
+                weight: weight,
+                digits: digits,
+                tracking: tracking
+            )
+        ).width
+    }
+
+    static func ellipsize(_ text: String, maxWidth: CGFloat, size: CGFloat, weight: NSFont.Weight = .medium) -> String {
+        if width(text, size: size, weight: weight) <= maxWidth {
+            return text
+        }
+        var clipped = text
+        while clipped.count > 1 {
+            clipped.removeLast()
+            let candidate = clipped + "…"
+            if width(candidate, size: size, weight: weight) <= maxWidth {
+                return candidate
+            }
+        }
+        return "…"
+    }
+
+    private static func attributes(
+        color: NSColor,
+        size: CGFloat,
+        weight: NSFont.Weight,
+        digits: Bool,
+        tracking: CGFloat
+    ) -> [NSAttributedString.Key: Any] {
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: font(size: size, weight: weight, digits: digits),
+            .foregroundColor: color,
+        ]
+        if tracking != 0 {
+            attrs[.kern] = tracking
+        }
+        return attrs
+    }
+}
+
 enum PixelFont {
     static func draw(
         _ text: String,
@@ -114,17 +233,11 @@ enum PixelFont {
         color: NSColor,
         size: CGFloat = 8
     ) {
-        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .medium)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: color,
-        ]
-        (text as NSString).draw(at: point, withAttributes: attrs)
+        StudioType.draw(text, at: point, color: color, size: size, digits: true)
     }
 
     static func width(_ text: String, size: CGFloat = 8) -> CGFloat {
-        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .medium)
-        return (text as NSString).size(withAttributes: [.font: font]).width
+        StudioType.width(text, size: size, digits: true)
     }
 }
 
@@ -133,9 +246,25 @@ func fill(_ rect: NSRect, _ color: NSColor) {
     rect.fill()
 }
 
-func stroke(_ rect: NSRect, _ color: NSColor) {
+func stroke(_ rect: NSRect, _ color: NSColor, width: CGFloat = 1) {
     color.setStroke()
-    let path = NSBezierPath(rect: rect.insetBy(dx: 0.5, dy: 0.5))
-    path.lineWidth = 1
+    let path = NSBezierPath(rect: rect.insetBy(dx: width / 2, dy: width / 2))
+    path.lineWidth = width
+    path.stroke()
+}
+
+func fillRound(_ rect: NSRect, _ color: NSColor, radius: CGFloat) {
+    color.setFill()
+    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+}
+
+func strokeRound(_ rect: NSRect, _ color: NSColor, radius: CGFloat, width: CGFloat) {
+    color.setStroke()
+    let path = NSBezierPath(
+        roundedRect: rect.insetBy(dx: width / 2, dy: width / 2),
+        xRadius: radius,
+        yRadius: radius
+    )
+    path.lineWidth = width
     path.stroke()
 }

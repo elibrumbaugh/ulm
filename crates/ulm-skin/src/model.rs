@@ -106,9 +106,9 @@ impl Default for PlaylistColors {
     fn default() -> Self {
         Self {
             normal: Rgb::new(0xC8, 0xC4, 0xBA),
-            current: Rgb::new(0xFF, 0xFF, 0xFF),
-            normal_bg: Rgb::new(0x1E, 0x1E, 0x1C),
-            selected_bg: Rgb::new(0x3D, 0x8A, 0x58),
+            current: Rgb::new(0xF3, 0xF1, 0xEC),
+            normal_bg: Rgb::new(0x0E, 0x0E, 0x0E),
+            selected_bg: Rgb::new(0x2A, 0x2A, 0x2A),
             font: "Ulm Sans".into(),
         }
     }
@@ -124,15 +124,13 @@ pub struct VisColors {
 impl Default for VisColors {
     fn default() -> Self {
         let mut colors = [Rgb::new(0, 0, 0); 24];
-        colors[0] = Rgb::new(0x1E, 0x1E, 0x1C);
-        colors[1] = Rgb::new(0x3A, 0x38, 0x34);
-        for (i, slot) in colors.iter_mut().enumerate().skip(2).take(16) {
-            let t = (i - 2) as u8;
-            *slot = Rgb::new(0x3D + t * 4, 0x8A + t * 3, 0x58);
+        colors[0] = Rgb::new(0x14, 0x14, 0x14);
+        colors[1] = Rgb::new(0x2A, 0x2A, 0x2A);
+        for slot in colors.iter_mut().take(18).skip(2) {
+            *slot = Rgb::new(0xE8, 0xE4, 0xDC);
         }
-        for (i, slot) in colors.iter_mut().enumerate().skip(18) {
-            let t = (i - 18) as u8;
-            *slot = Rgb::new(0xD9, 0x78 + t * 8, 0x2E);
+        for slot in colors.iter_mut().skip(18) {
+            *slot = Rgb::new(0xC9, 0x93, 0x1B);
         }
         Self { colors }
     }
@@ -158,19 +156,40 @@ pub struct Palette {
     pub ok: Rgb,
     /// Visualizer background.
     pub vis_bg: Rgb,
+    /// Outer window frame.
+    pub frame: Rgb,
+    /// Tertiary labels.
+    pub tertiary: Rgb,
+    /// Matte key cap.
+    pub key: Rgb,
+    /// Key hairline.
+    pub key_line: Rgb,
+    /// Pressed key cap.
+    pub pressed: Rgb,
+    /// Visualizer foreground.
+    pub vis_fg: Rgb,
+    /// Warm amber indicator.
+    pub amber: Rgb,
 }
 
 impl Default for Palette {
     fn default() -> Self {
         Self {
-            canvas: Rgb::new(0xC8, 0xC3, 0xB8),
-            panel: Rgb::new(0xB7, 0xB2, 0xA8),
-            ink: Rgb::new(0x2A, 0x29, 0x26),
-            muted: Rgb::new(0x6B, 0x67, 0x5F),
-            line: Rgb::new(0x9C, 0x97, 0x8D),
-            accent: Rgb::new(0xD9, 0x78, 0x2E),
-            ok: Rgb::new(0x3D, 0x8A, 0x58),
-            vis_bg: Rgb::new(0x24, 0x23, 0x20),
+            canvas: Rgb::new(0xF3, 0xF1, 0xEC),
+            panel: Rgb::new(0xEA, 0xE7, 0xE0),
+            ink: Rgb::new(0x1A, 0x1A, 0x1A),
+            muted: Rgb::new(0x5C, 0x59, 0x53),
+            line: Rgb::new(0xCF, 0xCA, 0xC0),
+            accent: Rgb::new(0xD9, 0x54, 0x1E),
+            ok: Rgb::new(0x2F, 0x7D, 0x57),
+            vis_bg: Rgb::new(0x14, 0x14, 0x14),
+            frame: Rgb::new(0xB8, 0xB2, 0xA7),
+            tertiary: Rgb::new(0x8C, 0x87, 0x7E),
+            key: Rgb::new(0xE3, 0xDF, 0xD7),
+            key_line: Rgb::new(0xC5, 0xBF, 0xB4),
+            pressed: Rgb::new(0xDB, 0xD6, 0xCC),
+            vis_fg: Rgb::new(0xE8, 0xE4, 0xDC),
+            amber: Rgb::new(0xC9, 0x93, 0x1B),
         }
     }
 }
