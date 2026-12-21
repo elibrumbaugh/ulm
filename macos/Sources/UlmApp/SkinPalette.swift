@@ -37,10 +37,10 @@ struct SkinPalette {
         accent: hex(0xD94E1F),
         ok: hex(0x2F7D57),
         visBg: hex(0x111111),
-        playlistNormal: hex(0xC8C4BA),
-        playlistCurrent: hex(0xF3F1EC),
-        playlistBg: hex(0x0E0E0E),
-        playlistSelected: hex(0x2A2A2A),
+        playlistNormal: BonePlaylist.title,
+        playlistCurrent: BonePlaylist.title,
+        playlistBg: BonePlaylist.well,
+        playlistSelected: BonePlaylist.selected,
         frame: hex(0xC0BAB0),
         tertiary: hex(0x6B6760),
         key: hex(0xF7F5F0),
@@ -97,6 +97,18 @@ struct SkinPalette {
         }
         return palette
     }
+}
+
+/// Ulm Studio (Bone) playlist well. Charcoal keeps the dark instrument colours.
+enum BonePlaylist {
+    static let well = hex(0xEAE6DC)
+    static let border = hex(0xD6D1C6)
+    static let title = hex(0x1A1A18)
+    static let meta = hex(0x737069)
+    static let rule = hex(0xDDD8CE)
+    static let playing = hex(0xE2DDD1)
+    static let selected = hex(0xDCD7CB)
+    static let mark = hex(0xD9381E)
 }
 
 private func hex(_ value: Int) -> NSColor {

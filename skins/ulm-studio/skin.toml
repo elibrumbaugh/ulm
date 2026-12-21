@@ -8,7 +8,7 @@ version = "0.1"
 [meta]
 name = "Ulm Studio"
 author = "Ulm"
-description = "Default compact skin. Bone faceplate, charcoal instruments, vermilion Play."
+description = "Default compact skin. Bone faceplate, charcoal time aperture, warm paper playlist."
 
 [metrics]
 main_width = 275
@@ -37,10 +37,10 @@ vis_fg = "#E8E4DC"
 amber = "#D94E1F"
 
 [playlist]
-normal = "#C8C4BA"
-current = "#F3F1EC"
-normal_bg = "#141414"
-selected_bg = "#2A2A2A"
+normal = "#1A1A18"
+current = "#1A1A18"
+normal_bg = "#EAE6DC"
+selected_bg = "#DCD7CB"
 font = "Ulm Sans"
 
 [type]

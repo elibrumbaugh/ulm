@@ -4,7 +4,7 @@ use crate::canvas::{Canvas, Color, Rect};
 use crate::engine::{PlayState, PlaylistRow, RepeatMode};
 use crate::geometry::{CompactMetrics, DockedEdges, IntegerScale};
 use crate::input::format_clock;
-use crate::palette::SkinPalette;
+use crate::palette::{BonePlaylist, SkinPalette};
 use crate::theme::Appearance;
 use crate::typeface::{self, Face};
 
@@ -474,6 +474,23 @@ impl<'a> Paint<'a> {
                 .stroke_round(rect, self.s(3.0), self.hair(), self.col(self.palette.frame));
         } else {
             self.canvas.fill_rect(rect, self.col(self.palette.vis_bg));
+        }
+    }
+
+    /// Bone playlist well. The main time aperture stays on `vis_bg`.
+    fn playlist_well(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        if self.palette.paper_playlist() {
+            let rect = self.rect(x, y, w, h);
+            self.canvas
+                .fill_round(rect, self.s(3.0), self.col(BonePlaylist::WELL));
+            self.canvas.stroke_round(
+                rect,
+                self.s(3.0),
+                self.s(1.0),
+                self.col(BonePlaylist::BORDER),
+            );
+        } else {
+            self.aperture(x, y, w, h);
         }
     }
 
@@ -1064,23 +1081,27 @@ impl<'a> Paint<'a> {
         let list_top = 18.0;
         let deck_top = height - 24.0;
         let list_h = deck_top - list_top - 4.0;
-        self.aperture(8.0, list_top, self.width - 16.0, list_h);
+        self.playlist_well(8.0, list_top, self.width - 16.0, list_h);
+        let paper = self.palette.paper_playlist();
         if view.rows.is_empty() {
             let message = if self.studio {
                 "Drop files or press Open"
             } else {
                 "DROP FILES OR PRESS OPEN"
             };
+            let empty = if paper {
+                BonePlaylist::META
+            } else if self.studio {
+                self.palette.playlist_normal
+            } else {
+                self.palette.muted
+            };
             self.word(
                 message,
                 16.0,
                 28.0,
                 if self.studio { 9.0 } else { 8.0 },
-                self.col(if self.studio {
-                    self.palette.playlist_normal
-                } else {
-                    self.palette.muted
-                }),
+                self.col(empty),
                 Face::Sans,
                 0.0,
             );
@@ -1091,7 +1112,23 @@ impl<'a> Paint<'a> {
                 let y = 20.0 + i as f32 * CompactMetrics::PLAYLIST_ROW as f32;
                 let current = view.current == Some(i);
                 let selected = view.selected == Some(i);
-                if selected || (self.studio && current) {
+                if paper && current {
+                    self.fill(
+                        10.0,
+                        y,
+                        self.width - 20.0,
+                        12.0,
+                        self.col(BonePlaylist::PLAYING),
+                    );
+                } else if paper && selected {
+                    self.fill(
+                        10.0,
+                        y,
+                        self.width - 20.0,
+                        12.0,
+                        self.col(BonePlaylist::SELECTED),
+                    );
+                } else if selected || (self.studio && current) {
                     self.fill(
                         10.0,
                         y,
@@ -1101,21 +1138,39 @@ impl<'a> Paint<'a> {
                     );
                 }
                 if current && self.studio {
-                    self.fill(10.0, y + 1.0, 2.0, 10.0, self.col(self.palette.accent));
+                    let mark = if paper {
+                        BonePlaylist::MARK
+                    } else {
+                        self.palette.accent
+                    };
+                    self.fill(10.0, y + 1.0, 2.0, 10.0, self.col(mark));
                 }
                 if self.studio && i + 1 < shown {
-                    self.fill(
-                        12.0,
-                        y + 12.0,
-                        self.width - 24.0,
-                        0.5,
-                        Color::rgb(38, 38, 36),
-                    );
+                    let rule = if paper {
+                        BonePlaylist::RULE
+                    } else {
+                        crate::palette::Rgb::hex(0x262624)
+                    };
+                    self.fill(12.0, y + 12.0, self.width - 24.0, 0.5, self.col(rule));
                 }
-                let color = if selected || current {
+                let color = if paper {
+                    self.col(BonePlaylist::TITLE)
+                } else if selected || current {
                     self.col(self.palette.playlist_current)
                 } else {
                     self.col(self.palette.playlist_normal)
+                };
+                let index_color = if paper {
+                    self.col(BonePlaylist::META)
+                } else {
+                    color
+                };
+                let duration_color = if paper && current {
+                    self.col(BonePlaylist::TITLE)
+                } else if paper {
+                    self.col(BonePlaylist::META)
+                } else {
+                    self.col(self.palette.tertiary)
                 };
                 if self.studio {
                     let duration = view.rows[i]
@@ -1137,7 +1192,7 @@ impl<'a> Paint<'a> {
                         16.0,
                         y + 1.5,
                         9.0,
-                        color,
+                        index_color,
                         Face::Mono,
                         0.0,
                     );
@@ -1147,7 +1202,7 @@ impl<'a> Paint<'a> {
                         self.width - 16.0,
                         y + 1.5,
                         8.0,
-                        self.col(self.palette.tertiary),
+                        duration_color,
                         Face::Mono,
                     );
                 } else {
@@ -1624,6 +1679,19 @@ mod tests {
             (below.r, below.g, below.b),
             (0xF3, 0xF1, 0xEC),
             "the lower window keeps its faceplate where the top rule is collapsed, got {below:?}"
+        );
+        let playlist_top = (116 + 116) * 2;
+        let well = bone.get(80, playlist_top + 200);
+        assert_eq!(
+            (well.r, well.g, well.b),
+            (0xEA, 0xE6, 0xDC),
+            "bone playlist well is warm paper, got {well:?}"
+        );
+        let readout = bone.get(40, 50);
+        assert_eq!(
+            (readout.r, readout.g, readout.b),
+            (0x11, 0x11, 0x11),
+            "the time aperture stays dark"
         );
         let charcoal = render_tower(&SkinPalette::charcoal(), &demo(), 232.0, IntegerScale::One);
         assert_eq!(charcoal.get(3, 30).r, Rgb::hex(0x1A1A19).r);
