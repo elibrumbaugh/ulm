@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ulm-dsp",
+    "crates/ulm-playlist",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://origin.cursor.com/git/eli-brumbaugh/tmp-c888bb0b96aa9347"
+authors = ["Ulm contributors"]
+rust-version = "1.83"
+
+[workspace.dependencies]
+ulm-dsp = { path = "crates/ulm-dsp" }
+ulm-playlist = { path = "crates/ulm-playlist" }
+thiserror = "2"
