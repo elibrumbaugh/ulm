@@ -1,0 +1,20 @@
+[package]
+name = "ulm-ffi"
+description = "C ABI for the Ulm playback core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+ulm-audio = { path = "../ulm-audio" }
+ulm-dsp = { workspace = true }
+ulm-playlist = { workspace = true }
+
+[build-dependencies]
+cbindgen = "0.27"

@@ -1,0 +1,11 @@
+language = "C"
+include_guard = "ULM_H"
+pragma_once = true
+documentation = true
+style = "both"
+
+[export]
+prefix = ""
+
+[parse]
+parse_deps = false
