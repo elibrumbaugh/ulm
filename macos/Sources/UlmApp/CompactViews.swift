@@ -26,7 +26,6 @@ class CompactChromeView: NSView {
     override var isOpaque: Bool { true }
 
     var studio: Bool { !controller.palette.isClassic }
-    var paperPlaylist: Bool { studio && controller.palette.name == "Ulm Studio" }
     var scale: CGFloat { CGFloat(controller.scale.rawValue) }
 
     var logicalSize: NSSize {
@@ -770,18 +769,11 @@ final class PlaylistView: CompactChromeView {
         let listTop: CGFloat = 18
         let deckTop = height - 24
         let listHeight = deckTop - listTop - 4
-        if paperPlaylist {
-            let well = R(8, listTop, 259, listHeight)
-            fillRound(well, BonePlaylist.well, radius: S(3))
-            strokeRound(well, BonePlaylist.border, radius: S(3), width: S(1))
-        } else {
-            drawAperture(R(8, listTop, 259, listHeight), radius: 3)
-        }
+        drawAperture(R(8, listTop, 259, listHeight), radius: 3)
 
         if model.rows.isEmpty {
             if studio {
-                let empty = paperPlaylist ? BonePlaylist.meta : p.playlistNormal
-                StudioType.draw("Drop files or press Open", at: NSPoint(x: S(16), y: S(28)), color: empty, size: S(9))
+                StudioType.draw("Drop files or press Open", at: NSPoint(x: S(16), y: S(28)), color: p.playlistNormal, size: S(9))
             } else {
                 PixelFont.draw("DROP FILES OR PRESS OPEN", at: NSPoint(x: 16, y: 28), color: p.muted, size: 8)
             }
@@ -791,41 +783,19 @@ final class PlaylistView: CompactChromeView {
                 let y = 20 + CGFloat(i) * CompactMetrics.playlistRow
                 let selected = i == (model.selectedIndex ?? -1)
                 let current = i == (model.currentIndex ?? -1)
-                if paperPlaylist && current {
-                    fill(R(10, y, 255, 12), BonePlaylist.playing)
-                    fill(R(10, y + 1, 2, 10), BonePlaylist.mark)
-                } else if paperPlaylist && selected {
-                    fill(R(10, y, 255, 12), BonePlaylist.selected)
-                } else if current, studio {
+                if current, studio {
                     fill(R(10, y, 255, 12), p.playlistSelected)
                     fill(R(10, y + 1, 2, 10), p.accent)
                 } else if selected {
                     fill(R(10, y, 255, 12), p.playlistSelected)
                 }
                 if studio, i + 1 < min(visible, model.rows.count) {
-                    let rule = paperPlaylist
-                        ? BonePlaylist.rule
-                        : NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1)
-                    rule.setFill()
+                    NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1).setFill()
                     R(12, y + 12, 251, 0.5).fill()
                 }
-                let color = if paperPlaylist {
-                    BonePlaylist.title
-                } else if selected || current {
-                    p.playlistCurrent
-                } else {
-                    p.playlistNormal
-                }
-                let indexColor = paperPlaylist ? BonePlaylist.meta : color
-                let durationColor = if paperPlaylist && current {
-                    BonePlaylist.title
-                } else if paperPlaylist {
-                    BonePlaylist.meta
-                } else {
-                    p.tertiary
-                }
+                let color = selected || current ? p.playlistCurrent : p.playlistNormal
                 if studio {
-                    StudioType.draw(String(format: "%d", i + 1), at: NSPoint(x: S(16), y: S(y + 1.5)), color: indexColor, size: S(9), digits: true)
+                    StudioType.draw(String(format: "%d", i + 1), at: NSPoint(x: S(16), y: S(y + 1.5)), color: color, size: S(9), digits: true)
                     let durationText: String
                     if let duration = model.rows[i].durationSecs, duration >= 0 {
                         durationText = formatClock(duration)
@@ -840,7 +810,7 @@ final class PlaylistView: CompactChromeView {
                         durationText,
                         right: S(259),
                         y: S(y + 1.5),
-                        color: durationColor,
+                        color: p.tertiary,
                         size: S(8),
                         digits: true
                     )
