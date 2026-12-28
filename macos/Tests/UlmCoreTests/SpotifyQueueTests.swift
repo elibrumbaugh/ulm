@@ -30,6 +30,10 @@ final class SpotifyQueueTests: XCTestCase {
         XCTAssertTrue(text.contains("code_challenge_method=S256"))
         XCTAssertTrue(text.contains("127.0.0.1"))
         XCTAssertTrue(text.contains("user-read-playback-state"))
+        XCTAssertTrue(text.contains("user-modify-playback-state"))
+        XCTAssertTrue(text.contains("user-library-modify"))
+        XCTAssertTrue(text.contains("playlist-read-private"))
+        XCTAssertTrue(text.contains("playlist-read-collaborative"))
     }
 
     func testParseQueueJSON() {

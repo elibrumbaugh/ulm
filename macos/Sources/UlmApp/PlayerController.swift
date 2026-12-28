@@ -15,6 +15,21 @@ enum StudioAppearance: String, CaseIterable {
     case custom
 }
 
+enum CompanionPlaylistPane: String {
+    case list
+    case queue
+}
+
+enum VisualizerMode: Int {
+    case spectrum = 0
+    case oscilloscope = 1
+    case vu = 2
+
+    mutating func cycle() {
+        self = VisualizerMode(rawValue: (rawValue + 1) % 3) ?? .spectrum
+    }
+}
+
 /// Owns the engine, skin, and compact window state.
 final class PlayerController {
     let engine: UlmEngineHandle
@@ -22,15 +37,28 @@ final class PlayerController {
     var skinPath: String
     var appearance: StudioAppearance = .bone
     var scale: IntegerScale
-    var visOscilloscope = false
+    var visMode: VisualizerMode = .spectrum
+    var visOscilloscope: Bool {
+        get { visMode == .oscilloscope }
+        set { visMode = newValue ? .oscilloscope : .spectrum }
+    }
     var showRemaining = false
     var eqVisible = true
     var playlistVisible = true
+    var autoHideEqInCompanion: Bool
+    var eqHiddenByCompanion = false
+    var preferredSource: PreferredCompanionSource
+    var globalHotkeysEnabled: Bool
+    var menuBarEnabled: Bool
+    var onEqAutoHide: ((Bool) -> Void)?
     var mainShaded = false
     var eqShaded = false
     var playlistShaded = false
     var playlistHeight: Double = CompactMetrics.height
     var selectedPlaylistIndex: Int = 0
+    var playlistScroll: Int = 0
+    var companionPlaylistPane: CompanionPlaylistPane = .list
+    var lastAutoScrollTrack: String = ""
     var lastError: String?
     var onChange: (() -> Void)?
     var followExternal: Bool
@@ -41,7 +69,18 @@ final class PlayerController {
     var alwaysOnTop: Bool
     let companionTap = CompanionAudioTap()
     let spotifySession = SpotifySession()
+    let ytmBridge = YtmBridgeServer()
     private var spotifyPolling = false
+    var draggingSeek = false
+    var draggingVolume = false
+    var dragSeekValue: Double?
+    var dragVolumeValue: Double?
+    var pendingSeek: Double?
+    var pendingVolume: Double?
+    var pendingSeekAt: TimeInterval?
+    var pendingVolumeAt: TimeInterval?
+    var lastSeekSentAt: TimeInterval?
+    var lastVolumeSentAt: TimeInterval?
 
     init(headless: Bool = false) {
         engine = UlmEngineHandle(headless: headless)
@@ -61,14 +100,60 @@ final class PlayerController {
             liveVisualizerEnabled = UserDefaults.standard.bool(forKey: "ulm.liveVisualizer")
         }
         alwaysOnTop = UserDefaults.standard.bool(forKey: "ulm.alwaysOnTop")
+        autoHideEqInCompanion = UserDefaults.standard.bool(forKey: "ulm.autoHideEqCompanion")
+        if let raw = UserDefaults.standard.string(forKey: "ulm.preferredSource"),
+           let stored = PreferredCompanionSource(rawValue: raw) {
+            preferredSource = stored
+        } else {
+            preferredSource = .auto
+        }
+        if UserDefaults.standard.object(forKey: "ulm.globalHotkeys") == nil {
+            globalHotkeysEnabled = true
+        } else {
+            globalHotkeysEnabled = UserDefaults.standard.bool(forKey: "ulm.globalHotkeys")
+        }
+        menuBarEnabled = UserDefaults.standard.bool(forKey: "ulm.menuBar")
+        ytmBridge.start()
     }
 
     var showingCompanion: Bool {
         companionOwner(
             localState: engine.state,
             followEnabled: followExternal,
-            external: companion
+            external: companion,
+            preferred: preferredSource
         ) == .external
+    }
+
+    var sourcePillLabel: String {
+        if showingCompanion, let companion {
+            return companion.source == .youtubeMusic ? "YTM" : "SPOTIFY"
+        }
+        return "LOCAL"
+    }
+
+    var jumpUsesSpotify: Bool {
+        showingCompanion && companion?.source == .spotify && spotifySession.canSearchAndLibrary
+    }
+
+    var currentLiked: Bool {
+        if showingCompanion, companion?.source == .spotify {
+            return spotifySession.currentTrackSaved
+        }
+        if showingCompanion, companion?.source == .youtubeMusic {
+            return companion?.liked ?? ytmBridge.state.liked
+        }
+        return false
+    }
+
+    var likeEnabled: Bool {
+        if showingCompanion, companion?.source == .spotify {
+            return spotifySession.canSearchAndLibrary
+        }
+        if showingCompanion, companion?.source == .youtubeMusic {
+            return ytmBridge.connected
+        }
+        return false
     }
 
     var displayTitle: String {
@@ -80,9 +165,54 @@ final class PlayerController {
 
     var displayPosition: Double? {
         if showingCompanion {
-            return companion?.positionSecs
+            settlePendingCompanionControls()
+            return companionDisplayedValue(
+                live: companion?.positionSecs,
+                pending: pendingSeek,
+                dragging: draggingSeek,
+                dragValue: dragSeekValue
+            )
         }
         return engine.positionSecs
+    }
+
+    var displayVolume: Double {
+        if showingCompanion {
+            settlePendingCompanionControls()
+            return companionDisplayedValue(
+                live: companion?.volume,
+                pending: pendingVolume,
+                dragging: draggingVolume,
+                dragValue: dragVolumeValue
+            ) ?? Double(engine.volume)
+        }
+        return Double(engine.volume)
+    }
+
+    var companionSeekRouteNow: CompanionControlRoute {
+        companionSeekRoute(
+            showingCompanion: showingCompanion,
+            source: companion?.source,
+            spotifyWebAPIReady: spotifySession.webAPIPlaybackReady,
+            youtubeBridgeConnected: ytmBridge.connected
+        )
+    }
+
+    var companionVolumeRouteNow: CompanionControlRoute {
+        companionVolumeRoute(
+            showingCompanion: showingCompanion,
+            source: companion?.source,
+            spotifyWebAPIReady: spotifySession.webAPIPlaybackReady,
+            youtubeBridgeConnected: ytmBridge.connected
+        )
+    }
+
+    var companionSeekEnabled: Bool {
+        !showingCompanion || companionControlEnabled(companionSeekRouteNow)
+    }
+
+    var companionVolumeEnabled: Bool {
+        !showingCompanion || companionControlEnabled(companionVolumeRouteNow)
     }
 
     var displayDuration: Double? {
@@ -152,6 +282,96 @@ final class PlayerController {
             spotifySession.stopPolling()
             spotifyPolling = false
         }
+        companionMonitor?.preferred = preferredSource
+        applyEqCompanionPolicy()
+    }
+
+    func applyEqCompanionPolicy() {
+        let owner = companionOwner(
+            localState: engine.state,
+            followEnabled: followExternal,
+            external: companion,
+            preferred: preferredSource
+        )
+        if shouldAutoHideEq(
+            showingCompanion: owner == .external,
+            autoHideEnabled: autoHideEqInCompanion,
+            eqVisible: eqVisible
+        ) {
+            eqHiddenByCompanion = true
+            onEqAutoHide?(true)
+        } else if shouldRestoreEq(
+            showingCompanion: owner == .external,
+            autoHideEnabled: autoHideEqInCompanion,
+            hiddenByCompanion: eqHiddenByCompanion
+        ) {
+            eqHiddenByCompanion = false
+            onEqAutoHide?(false)
+        }
+    }
+
+    func setAutoHideEqInCompanion(_ enabled: Bool) {
+        autoHideEqInCompanion = enabled
+        UserDefaults.standard.set(enabled, forKey: "ulm.autoHideEqCompanion")
+        applyEqCompanionPolicy()
+        refresh()
+    }
+
+    func cycleSource() {
+        let next = nextPreferredSource(
+            current: preferredSource == .auto ? (showingCompanion ? (companion?.source == .youtubeMusic ? .youtubeMusic : .spotify) : .local) : preferredSource,
+            spotifyAvailable: companionMonitor?.spotifyAvailable ?? (companion?.source == .spotify),
+            youtubeAvailable: companionMonitor?.youtubeAvailable ?? (companion?.source == .youtubeMusic) || ytmBridge.connected
+        )
+        preferredSource = next
+        UserDefaults.standard.set(next.rawValue, forKey: "ulm.preferredSource")
+        companionMonitor?.preferred = next
+        refresh()
+    }
+
+    func focusActiveSource() {
+        if showingCompanion {
+            companionMonitor?.focusActiveSource()
+        }
+    }
+
+    func toggleLike() {
+        if showingCompanion, companion?.source == .spotify {
+            spotifySession.toggleSaved()
+        } else if showingCompanion, companion?.source == .youtubeMusic {
+            companionMonitor?.toggleLike()
+        }
+        refresh()
+    }
+
+    func playCompanionQueue(index: Int) {
+        if companion?.source == .spotify {
+            if showingSpotifyContextList {
+                let rows = companionListRows
+                guard rows.indices.contains(index) else { return }
+                spotifySession.playInContext(uri: rows[index].uri)
+            } else {
+                let rows = spotifyQueueRows
+                guard rows.indices.contains(index) else { return }
+                if index == 0 { return }
+                spotifySession.playQueueItem(rows[index])
+            }
+        } else if companion?.source == .youtubeMusic {
+            companionMonitor?.playQueueIndex(index)
+        }
+        refresh()
+    }
+
+    func setGlobalHotkeys(_ enabled: Bool) {
+        globalHotkeysEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "ulm.globalHotkeys")
+        refresh()
+    }
+
+    func setMenuBar(_ enabled: Bool) {
+        menuBarEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "ulm.menuBar")
+        refresh()
     }
 
     func visualizerSpectrum(bands: Int) -> [Float] {
@@ -170,20 +390,140 @@ final class PlayerController {
         return engine.oscilloscope(count: count)
     }
 
+    func visualizerVu() -> VuMeterReading {
+        if showingCompanion && companionTap.active {
+            return VuMeterReading(levels: companionTap.analyzer.vuLevels())
+        }
+        return VuMeterReading(levels: engine.vuLevels())
+    }
+
     var showingSpotifyQueue: Bool {
         showingCompanion && companion?.source == .spotify && spotifySession.connected
             && !spotifySession.queue.rows.isEmpty
+    }
+
+    var showingYouTubeQueue: Bool {
+        showingCompanion && companion?.source == .youtubeMusic && ytmBridge.connected
+            && !ytmBridge.state.queue.isEmpty
+    }
+
+    var showingCompanionQueue: Bool {
+        showingSpotifyQueue || showingYouTubeQueue
+    }
+
+    var showingSpotifyContextList: Bool {
+        showingCompanion && companion?.source == .spotify && spotifySession.connected
+            && companionPlaylistPane == .list && spotifySession.contextList.hasList
+    }
+
+    var showingYouTubeFullList: Bool {
+        showingCompanion && companion?.source == .youtubeMusic && ytmBridge.connected
+            && companionPlaylistPane == .list && !ytmBridge.state.queue.isEmpty
+    }
+
+    var showingCompanionList: Bool {
+        showingSpotifyContextList || showingYouTubeFullList
+    }
+
+    var showingCompanionPlaylistChrome: Bool {
+        showingCompanionList || showingCompanionQueue
+            || (showingCompanion && companion?.source == .spotify && spotifySession.connected)
+            || (showingCompanion && companion?.source == .youtubeMusic && ytmBridge.connected)
+    }
+
+    var companionPlaylistTitle: String {
+        if showingSpotifyContextList {
+            let name = spotifySession.contextList.name
+            return name.isEmpty ? "SPOTIFY" : name.uppercased()
+        }
+        if showingYouTubeFullList {
+            let name = ytmBridge.state.playlistTitle
+            return name.isEmpty ? "YTM LIST" : name.uppercased()
+        }
+        if showingYouTubeQueue { return "YTM QUEUE" }
+        if showingSpotifyQueue { return "SPOTIFY QUEUE" }
+        return "PLAYLIST"
+    }
+
+    var companionPlaylistNote: String? {
+        if showingCompanion, companion?.source == .spotify, companionPlaylistPane == .list {
+            return spotifySession.contextList.unavailableNote
+        }
+        return nil
+    }
+
+    var companionListRows: [SpotifyQueueItem] {
+        if showingSpotifyContextList {
+            return spotifySession.contextList.items
+        }
+        if showingYouTubeFullList {
+            return youtubeQueueRows.map {
+                SpotifyQueueItem(title: $0.title, artist: $0.artist, durationSecs: $0.durationSecs, uri: $0.videoId)
+            }
+        }
+        return []
+    }
+
+    var companionListCurrentIndex: Int? {
+        if showingSpotifyContextList {
+            return spotifySession.contextList.currentIndex
+        }
+        if showingYouTubeFullList {
+            return ytmBridge.state.currentIndex
+        }
+        return nil
+    }
+
+    func toggleCompanionPlaylistPane() {
+        companionPlaylistPane = companionPlaylistPane == .list ? .queue : .list
+        playlistScroll = 0
+        refresh()
+    }
+
+    func scrollCompanionPlaylist(by delta: Int, visible: Int, count: Int) {
+        let maxScroll = max(count - visible, 0)
+        playlistScroll = min(max(playlistScroll + delta, 0), maxScroll)
+        if showingSpotifyContextList {
+            spotifySession.loadMoreContextIfNeeded(visibleEnd: playlistScroll + visible)
+        }
+        refresh()
+    }
+
+    func autoScrollCompanionPlaylistIfNeeded(visible: Int) {
+        guard showingCompanionList, let current = companionListCurrentIndex else { return }
+        let key = "\(companion?.title ?? "")|\(current)|\(companionPlaylistPane.rawValue)"
+        guard key != lastAutoScrollTrack else { return }
+        lastAutoScrollTrack = key
+        if current < playlistScroll {
+            playlistScroll = current
+        } else if current >= playlistScroll + visible {
+            playlistScroll = max(current - visible + 1, 0)
+        }
+        if showingSpotifyContextList {
+            spotifySession.loadMoreContextIfNeeded(visibleEnd: playlistScroll + visible)
+        }
     }
 
     var spotifyQueueRows: [SpotifyQueueItem] {
         spotifySession.queue.rows
     }
 
+    var youtubeQueueRows: [YtmQueueItem] {
+        ytmBridge.state.queue
+    }
+
     var playlistHint: String {
         if showingCompanion, companion?.source == .spotify, !spotifySession.connected {
             return "Connect Spotify Queue in Settings"
         }
+        if showingCompanion, companion?.source == .youtubeMusic, !ytmBridge.connected {
+            return "Load the YouTube Music Bridge in Settings"
+        }
         return "Drop files or press Open"
+    }
+
+    var ytmBridgeNote: String {
+        ytmBridge.statusNote
     }
 
     var liveVisualizerNote: String {
@@ -349,10 +689,114 @@ final class PlayerController {
     }
 
     func seek(by delta: Double) {
-        if showingCompanion { return }
+        if showingCompanion {
+            let current = displayPosition ?? companion?.positionSecs ?? 0
+            seekCompanion(to: max(0, current + delta), force: true)
+            return
+        }
         let next = max(0, engine.positionSecs + delta)
         _ = engine.seek(seconds: next)
         refresh()
+    }
+
+    func beginCompanionSeekDrag() {
+        draggingSeek = true
+        dragSeekValue = displayPosition ?? companion?.positionSecs ?? 0
+    }
+
+    func seekCompanion(to seconds: Double, force: Bool = false) {
+        guard showingCompanion, companionSeekEnabled else { return }
+        let target = max(0, seconds)
+        dragSeekValue = target
+        pendingSeek = target
+        pendingSeekAt = Date().timeIntervalSince1970
+        companion?.positionSecs = target
+        let now = Date().timeIntervalSince1970
+        if shouldSendCompanionControl(now: now, lastSent: lastSeekSentAt, force: force || !draggingSeek) {
+            lastSeekSentAt = now
+            sendCompanionSeek(target)
+        }
+        refresh()
+    }
+
+    func endCompanionSeekDrag() {
+        if let dragSeekValue {
+            seekCompanion(to: dragSeekValue, force: true)
+        }
+        draggingSeek = false
+        dragSeekValue = nil
+    }
+
+    func beginCompanionVolumeDrag() {
+        draggingVolume = true
+        dragVolumeValue = displayVolume
+    }
+
+    func setCompanionVolume(_ value: Double, force: Bool = false) {
+        guard showingCompanion, companionVolumeEnabled else { return }
+        let target = min(max(value, 0), 1)
+        dragVolumeValue = target
+        pendingVolume = target
+        pendingVolumeAt = Date().timeIntervalSince1970
+        companion?.volume = target
+        let now = Date().timeIntervalSince1970
+        if shouldSendCompanionControl(now: now, lastSent: lastVolumeSentAt, force: force || !draggingVolume) {
+            lastVolumeSentAt = now
+            sendCompanionVolume(target)
+        }
+        refresh()
+    }
+
+    func endCompanionVolumeDrag() {
+        if let dragVolumeValue {
+            setCompanionVolume(dragVolumeValue, force: true)
+        }
+        draggingVolume = false
+        dragVolumeValue = nil
+    }
+
+    private func sendCompanionSeek(_ seconds: Double) {
+        switch companionSeekRouteNow {
+        case .spotifyWebAPI:
+            spotifySession.seek(seconds: seconds)
+        case .spotifyAppleScript, .youtubeBridge:
+            companionMonitor?.seek(seconds: seconds)
+        case .local, .unavailable:
+            break
+        }
+    }
+
+    private func sendCompanionVolume(_ value: Double) {
+        switch companionVolumeRouteNow {
+        case .spotifyWebAPI:
+            spotifySession.setVolume(fraction: value)
+        case .spotifyAppleScript, .youtubeBridge:
+            companionMonitor?.setVolume(value)
+        case .local, .unavailable:
+            break
+        }
+    }
+
+    private func settlePendingCompanionControls() {
+        let now = Date().timeIntervalSince1970
+        if companionPendingSettled(
+            live: companion?.positionSecs,
+            pending: pendingSeek,
+            elapsed: pendingSeekAt.map { now - $0 } ?? 0,
+            tolerance: 1.25
+        ) {
+            pendingSeek = nil
+            pendingSeekAt = nil
+        }
+        if companionPendingSettled(
+            live: companion?.volume,
+            pending: pendingVolume,
+            elapsed: pendingVolumeAt.map { now - $0 } ?? 0,
+            tolerance: 0.03
+        ) {
+            pendingVolume = nil
+            pendingVolumeAt = nil
+        }
     }
 
     func localMetadataLine() -> String {
@@ -368,6 +812,10 @@ final class PlayerController {
     }
 
     func nudgeVolume(_ delta: Float) {
+        if showingCompanion {
+            setCompanionVolume(displayVolume + Double(delta), force: true)
+            return
+        }
         engine.volume = min(max(engine.volume + delta, 0), 1)
         refresh()
     }

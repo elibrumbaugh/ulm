@@ -14,6 +14,9 @@ The shell:
 - Follows Spotify and YouTube Music when local playback is idle, without launching those apps
 - Taps companion audio on macOS 14.2+ so the Main visualizer can follow Spotify or YouTube Music
 - Optionally shows the Spotify Up Next queue after a PKCE login
+- Jump-to-Track (`J` / `⌘J`), like/save (`L`), source pill, global hotkeys, and an optional menu bar icon
+- YouTube Music Bridge extension in `extensions/ytm-bridge`, talking to Ulm on `127.0.0.1:43822`
+- Standard Edit menu so Settings text fields accept ⌘V / ⌘C / ⌘X / ⌘A
 
 ## Build
 

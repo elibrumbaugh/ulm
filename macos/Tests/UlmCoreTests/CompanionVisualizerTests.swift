@@ -16,6 +16,9 @@ final class CompanionVisualizerTests: XCTestCase {
         XCTAssertEqual(bars.count, 8)
         XCTAssertTrue(bars.contains(where: { $0 > 0.01 }))
         XCTAssertEqual(analyzer.oscilloscope(count: 16).count, 16)
+        let vu = analyzer.vuLevels()
+        XCTAssertEqual(vu.count, 4)
+        XCTAssertTrue(vu[0] > 0.01)
     }
 
     func testVisualizerFallsBackWhenCompanionBarsAreEmpty() {

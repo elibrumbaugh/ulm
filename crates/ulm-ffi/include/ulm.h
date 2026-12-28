@@ -496,6 +496,11 @@ UlmStatus ulm_engine_playlist_play_index(struct UlmEngine *engine, uintptr_t ind
 uintptr_t ulm_engine_oscilloscope(struct UlmEngine *engine, float *out, uintptr_t count);
 
 /**
+ * Write 4 VU values: left RMS, right RMS, left peak, right peak in `0.0..=1.0`.
+ */
+uintptr_t ulm_engine_vu(struct UlmEngine *engine, float *out, uintptr_t count);
+
+/**
  * Create a companion analyzer. Returns null on failure.
  */
 struct UlmAnalyzer *ulm_analyzer_create(void);
@@ -518,6 +523,11 @@ void ulm_analyzer_push(struct UlmAnalyzer *analyzer,
  * Write up to `bands` spectrum bars in `0.0..=1.0`. Returns the number written.
  */
 uintptr_t ulm_analyzer_spectrum(struct UlmAnalyzer *analyzer, float *out, uintptr_t bands);
+
+/**
+ * Write 4 VU values: left RMS, right RMS, left peak, right peak in `0.0..=1.0`.
+ */
+uintptr_t ulm_analyzer_vu(struct UlmAnalyzer *analyzer, float *out, uintptr_t count);
 
 /**
  * Write up to `count` oscilloscope samples. Returns the number written.

@@ -6,7 +6,7 @@ use crate::resample::to_stereo_resampled;
 use crate::ENGINE_CHANNELS;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use ulm_dsp::{Equalizer, Oscilloscope, SpectrumAnalyzer};
+use ulm_dsp::{Equalizer, Oscilloscope, SpectrumAnalyzer, VuLevels, VuMeter};
 use ulm_playlist::{Playlist, RepeatMode, Track};
 
 /// Engine-level failure.
@@ -53,6 +53,7 @@ struct Shared {
     eq: Equalizer,
     spectrum: SpectrumAnalyzer,
     scope: Oscilloscope,
+    vu: VuMeter,
     output_rate: u32,
     pending_src: Vec<f32>,
     current_info: Option<TrackInfo>,
@@ -94,6 +95,7 @@ impl Engine {
             eq,
             spectrum,
             scope: Oscilloscope::new(76),
+            vu: VuMeter::new(output_rate as f32),
             output_rate,
             pending_src: Vec::new(),
             current_info: None,
@@ -114,6 +116,7 @@ impl Engine {
             if let Ok(mut s) = shared.lock() {
                 s.output_rate = opened.sample_rate;
                 let _ = s.eq.reconfigure(opened.sample_rate as f32, ENGINE_CHANNELS);
+                s.vu.set_sample_rate(opened.sample_rate as f32);
             }
             Some(opened)
         } else {
@@ -469,6 +472,11 @@ impl Engine {
         self.lock().scope.snapshot()
     }
 
+    /// Dual-channel VU levels from the latest PCM.
+    pub fn vu_levels(&self) -> VuLevels {
+        self.lock().vu.levels()
+    }
+
     /// Pull `frames` of stereo audio. Used by headless playback and tests.
     pub fn render(&self, frames: usize) -> Vec<f32> {
         let mut out = vec![0.0; frames * ENGINE_CHANNELS];
@@ -661,6 +669,7 @@ fn apply_dsp(s: &mut Shared, out: &mut [f32]) {
     s.eq.process_interleaved(out);
     s.spectrum.push_interleaved(out, ENGINE_CHANNELS);
     s.scope.push_interleaved(out, ENGINE_CHANNELS);
+    s.vu.push_interleaved(out, ENGINE_CHANNELS);
 }
 
 #[cfg(test)]

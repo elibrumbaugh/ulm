@@ -5,7 +5,38 @@ import Security
 /// Loopback redirect used by Spotify PKCE. Register this exact URI.
 public let spotifyRedirectURI = "http://127.0.0.1:43821/callback"
 public let spotifyLoopbackPort: UInt16 = 43821
-public let spotifyOAuthScopes = "user-read-playback-state user-read-currently-playing"
+public let spotifyOAuthScopes =
+    "user-read-playback-state user-read-currently-playing user-modify-playback-state user-library-read user-library-modify playlist-read-private playlist-read-collaborative"
+
+/// Scopes required for search, queue edits, likes, and playlist lists.
+public let spotifyRequiredScopes: [String] = [
+    "user-read-playback-state",
+    "user-read-currently-playing",
+    "user-modify-playback-state",
+    "user-library-read",
+    "user-library-modify",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+]
+
+/// True when a stored grant is missing any companion scope added after the first login.
+public func spotifyScopesNeedReconnect(_ granted: String?) -> Bool {
+    let have = Set(
+        (granted ?? "")
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+    )
+    if have.isEmpty { return false }
+    return spotifyRequiredScopes.contains { !have.contains($0) }
+}
+
+/// Track id from a `spotify:track:…` URI.
+public func spotifyTrackID(from uri: String) -> String? {
+    let parts = uri.split(separator: ":")
+    guard parts.count >= 3, parts[0] == "spotify", parts[1] == "track" else { return nil }
+    let id = String(parts[2])
+    return id.isEmpty ? nil : id
+}
 
 /// One Spotify queue row.
 public struct SpotifyQueueItem: Equatable, Sendable {

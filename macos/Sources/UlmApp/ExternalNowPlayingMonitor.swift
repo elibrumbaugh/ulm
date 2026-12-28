@@ -8,9 +8,16 @@ final class ExternalNowPlayingMonitor {
     private var timer: DispatchSourceTimer?
     private var backoff = PermissionBackoff()
     private(set) var latest: ExternalTrack?
+    private(set) var latestSpotify: ExternalTrack?
+    private(set) var latestYouTube: ExternalTrack?
+    var preferred: PreferredCompanionSource = .auto
+    var ytmBridge: YtmBridgeServer?
     var onUpdate: ((ExternalTrack?) -> Void)?
 
     var permissionNote: String? { backoff.settingsNote }
+
+    var spotifyAvailable: Bool { latestSpotify != nil }
+    var youtubeAvailable: Bool { latestYouTube != nil || (ytmBridge?.connected ?? false) }
 
     func start() {
         stop()
@@ -46,22 +53,69 @@ final class ExternalNowPlayingMonitor {
         }
     }
 
+    func seek(seconds: Double) {
+        queue.async { [weak self] in
+            self?.sendSeek(seconds)
+        }
+    }
+
+    func setVolume(_ volume: Double) {
+        queue.async { [weak self] in
+            self?.sendVolume(volume)
+        }
+    }
+
+    func toggleLike() {
+        queue.async { [weak self] in
+            self?.sendLike()
+        }
+    }
+
+    func playQueueIndex(_ index: Int) {
+        queue.async { [weak self] in
+            self?.sendPlayQueue(index)
+        }
+    }
+
+    func focusActiveSource() {
+        queue.async { [weak self] in
+            self?.bringSourceForward()
+        }
+    }
+
     private enum Transport { case playPause, next, previous }
 
     private func poll() {
         let running = Set(
             NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         )
-        var track: ExternalTrack?
+        var spotify: ExternalTrack?
         if running.contains("com.spotify.client"), !backoff.isDenied("spotify") {
-            track = readSpotify()
+            spotify = readSpotify()
         }
-        if track == nil {
-            track = readYouTubeMusic(running: running)
+        var youtube = ytmBridge?.latestTrack
+        if youtube == nil {
+            youtube = readYouTubeMusic(running: running)
         }
+        latestSpotify = spotify
+        latestYouTube = youtube
+        let track = pickTrack(spotify: spotify, youtube: youtube)
         latest = track
         DispatchQueue.main.async { [weak self] in
             self?.onUpdate?(track)
+        }
+    }
+
+    private func pickTrack(spotify: ExternalTrack?, youtube: ExternalTrack?) -> ExternalTrack? {
+        switch preferred {
+        case .local:
+            return nil
+        case .spotify:
+            return spotify ?? youtube
+        case .youtubeMusic:
+            return youtube ?? spotify
+        case .auto:
+            return spotify ?? youtube
         }
     }
 
@@ -85,9 +139,117 @@ final class ExternalNowPlayingMonitor {
                 """
             )
         case .youtubeMusic:
-            sendYouTubeTransport(command)
+            if ytmBridge?.connected == true {
+                switch command {
+                case .playPause: ytmBridge?.send(YtmBridgeCommand(action: "playPause"))
+                case .next: ytmBridge?.send(YtmBridgeCommand(action: "next"))
+                case .previous: ytmBridge?.send(YtmBridgeCommand(action: "previous"))
+                }
+            } else {
+                sendYouTubeTransport(command)
+            }
         }
         poll()
+    }
+
+    private func sendSeek(_ seconds: Double) {
+        guard let latest else { return }
+        switch latest.source {
+        case .spotify:
+            _ = runScript(
+                source: "spotify",
+                """
+                tell application "Spotify"
+                  set player position to \(seconds)
+                end tell
+                """
+            )
+        case .youtubeMusic:
+            if ytmBridge?.connected == true {
+                ytmBridge?.send(YtmBridgeCommand(action: "seek", position: seconds))
+            }
+        }
+    }
+
+    private func sendVolume(_ volume: Double) {
+        guard let latest else { return }
+        let clamped = min(max(volume, 0), 1)
+        switch latest.source {
+        case .spotify:
+            let pct = Int((clamped * 100).rounded())
+            _ = runScript(
+                source: "spotify",
+                """
+                tell application "Spotify"
+                  set sound volume to \(pct)
+                end tell
+                """
+            )
+        case .youtubeMusic:
+            if ytmBridge?.connected == true {
+                ytmBridge?.send(YtmBridgeCommand(action: "volume", volume: clamped))
+            }
+        }
+    }
+
+    private func sendLike() {
+        guard latest?.source == .youtubeMusic else { return }
+        if ytmBridge?.connected == true {
+            ytmBridge?.send(YtmBridgeCommand(action: "like"))
+        }
+    }
+
+    private func sendPlayQueue(_ index: Int) {
+        guard latest?.source == .youtubeMusic else { return }
+        if ytmBridge?.connected == true {
+            ytmBridge?.send(YtmBridgeCommand(action: "playQueue", index: index))
+        }
+    }
+
+    private func bringSourceForward() {
+        guard let latest else { return }
+        switch latest.source {
+        case .spotify:
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client")
+                .first?
+                .activate()
+        case .youtubeMusic:
+            focusYouTubeTab()
+        }
+    }
+
+    private func focusYouTubeTab() {
+        let running = Set(
+            NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        )
+        for browser in Self.browsers where running.contains(browser.bundle) {
+            if backoff.isDenied(browser.source) { continue }
+            let script = """
+            tell application id "\(browser.bundle)"
+              activate
+            end tell
+            """
+            if browser.bundle == "com.apple.Safari" {
+                _ = runScript(source: browser.source, """
+                tell application "Safari"
+                  activate
+                  repeat with w in windows
+                    repeat with t in tabs of w
+                      if URL of t contains "music.youtube.com" then
+                        set current tab of w to t
+                        set index of w to 1
+                        return "ok"
+                      end if
+                    end repeat
+                  end repeat
+                end tell
+                """)
+                return
+            }
+            _ = runScript(source: browser.source, script)
+            _ = runScript(source: browser.source, browser.tabScript)
+            return
+        }
     }
 
     private func readSpotify() -> ExternalTrack? {
@@ -100,7 +262,8 @@ final class ExternalNowPlayingMonitor {
               set trackArtist to artist of current track
               set trackDuration to duration of current track
               set trackPosition to player position
-              return playerState & "|" & trackName & "|" & trackArtist & "|" & trackDuration & "|" & trackPosition
+              set trackVolume to sound volume
+              return playerState & "|" & trackName & "|" & trackArtist & "|" & trackDuration & "|" & trackPosition & "|" & trackVolume
             end tell
             """
         ) else {

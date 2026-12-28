@@ -40,6 +40,8 @@ cp "$BIN_DIR/Ulm" "$APP/Contents/MacOS/Ulm"
 cp "$MACOS/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp -R "$ROOT/skins/ulm-studio" "$APP/Contents/Resources/skins/ulm-studio"
 cp -R "$ROOT/skins/ulm-studio-dark" "$APP/Contents/Resources/skins/ulm-studio-dark"
+mkdir -p "$APP/Contents/Resources/extensions"
+cp -R "$ROOT/extensions/ytm-bridge" "$APP/Contents/Resources/extensions/ytm-bridge"
 
 ICNS="$MACOS/Resources/Ulm.icns"
 if [[ "$REGENERATE_ICON" -eq 1 || ! -f "$ICNS" ]]; then

@@ -188,6 +188,15 @@ public final class UlmEngineHandle: @unchecked Sendable {
         return Array(out.prefix(Int(written)))
     }
 
+    /// Left RMS, right RMS, left peak, right peak in `0...1`.
+    public func vuLevels() -> [Float] {
+        var out = [Float](repeating: 0, count: 4)
+        let written = out.withUnsafeMutableBufferPointer { buf in
+            ulm_engine_vu(raw, buf.baseAddress, 4)
+        }
+        return Array(out.prefix(Int(written)))
+    }
+
     public func snapshotModel() -> TransportModel {
         var rows: [PlaylistRow] = []
         for i in 0..<playlistLength {
@@ -275,6 +284,17 @@ public final class UlmAnalyzerHandle: @unchecked Sendable {
         defer { lock.unlock() }
         let written = out.withUnsafeMutableBufferPointer { buf in
             ulm_analyzer_oscilloscope(raw, buf.baseAddress, UInt(count))
+        }
+        return Array(out.prefix(Int(written)))
+    }
+
+    /// Left RMS, right RMS, left peak, right peak in `0...1`.
+    public func vuLevels() -> [Float] {
+        var out = [Float](repeating: 0, count: 4)
+        lock.lock()
+        defer { lock.unlock() }
+        let written = out.withUnsafeMutableBufferPointer { buf in
+            ulm_analyzer_vu(raw, buf.baseAddress, 4)
         }
         return Array(out.prefix(Int(written)))
     }
