@@ -165,6 +165,14 @@ final class SpotifyPlayTests: XCTestCase {
         XCTAssertFalse(
             spotifyKeepDisplayedContextList(
                 current: current,
+                incomingContextURI: "spotify:playlist:pl2",
+                incomingListReady: false,
+                incomingUnavailable: true
+            )
+        )
+        XCTAssertFalse(
+            spotifyKeepDisplayedContextList(
+                current: current,
                 incomingContextURI: "spotify:playlist:pl1",
                 incomingListReady: true
             )
@@ -242,5 +250,105 @@ final class SpotifyPlayTests: XCTestCase {
         let queue = parseSpotifyQueueJSON(json)
         XCTAssertEqual(queue?.rows.count, 1)
         XCTAssertEqual(queue?.currentlyPlaying?.displayTitle, "Nikes on My Feet — Mac Miller")
+    }
+
+    func testContextChangeKeepsOldListOnlyUntilNewFetchFinishes() {
+        let previous = SpotifyContextList(
+            contextURI: "spotify:playlist:old",
+            name: "Older list",
+            items: [item("Nikes on My Feet", uri: "spotify:track:aaa")],
+            total: 1
+        )
+        let incomingURI = "spotify:playlist:swimming"
+        let loading = spotifyApplyContextListOutcome(
+            current: previous,
+            incomingURI: incomingURI,
+            outcome: .loading,
+            currentURI: "spotify:track:2dgrYdgguVZKeCsrVb9XEs"
+        )
+        XCTAssertEqual(loading.contextURI, "spotify:playlist:old")
+        XCTAssertEqual(loading.items.first?.title, "Nikes on My Feet")
+
+        let payload = """
+        {
+          "items": [
+            {
+              "item": {
+                "name": "What's the Use?",
+                "uri": "spotify:track:2dgrYdgguVZKeCsrVb9XEs",
+                "duration_ms": 212000,
+                "artists": [{ "name": "Mac Miller" }]
+              },
+              "track": true
+            },
+            {
+              "item": {
+                "name": "Self Care",
+                "uri": "spotify:track:selfcare",
+                "duration_ms": 345000,
+                "artists": [{ "name": "Mac Miller" }]
+              },
+              "track": true
+            }
+          ],
+          "total": 2,
+          "offset": 0
+        }
+        """.data(using: .utf8)!
+        let page = parseSpotifyPlaylistItemsJSON(payload)!
+        var fetched = SpotifyContextList(contextURI: incomingURI, name: "Swimming")
+        fetched = mergeSpotifyContextPage(fetched, page: page)
+        let swapped = spotifyApplyContextListOutcome(
+            current: loading,
+            incomingURI: incomingURI,
+            outcome: .ready(fetched),
+            currentURI: "spotify:track:2dgrYdgguVZKeCsrVb9XEs"
+        )
+        XCTAssertEqual(swapped.contextURI, incomingURI)
+        XCTAssertEqual(swapped.name, "Swimming")
+        XCTAssertEqual(swapped.items.map(\.title), ["What's the Use?", "Self Care"])
+        XCTAssertEqual(swapped.currentIndex, 0)
+        XCTAssertNil(swapped.unavailableNote)
+    }
+
+    func testUnreadablePlaylistDoesNotKeepOlderList() {
+        let previous = SpotifyContextList(
+            contextURI: "spotify:playlist:old",
+            name: "Older list",
+            items: [item("Nikes on My Feet", uri: "spotify:track:aaa")],
+            total: 1
+        )
+        let failed = spotifyApplyContextListOutcome(
+            current: previous,
+            incomingURI: "spotify:playlist:discover",
+            outcome: .unavailable,
+            currentURI: "spotify:track:2dgrYdgguVZKeCsrVb9XEs"
+        )
+        XCTAssertFalse(failed.hasList)
+        XCTAssertTrue(failed.items.isEmpty)
+        XCTAssertEqual(failed.contextURI, "spotify:playlist:discover")
+        XCTAssertEqual(failed.unavailableNote, spotifyContextUnavailableNote)
+        XCTAssertEqual(
+            failed.unavailableNote,
+            "Spotify doesn't share this playlist with apps. Showing queue."
+        )
+    }
+
+    func testUserScopedAndURLPlaylistURIsArePlayable() {
+        XCTAssertEqual(
+            spotifyPlayableContextURI("spotify:user:eli:playlist:pl9"),
+            "spotify:playlist:pl9"
+        )
+        XCTAssertEqual(
+            spotifyPlayableContextURI("https://open.spotify.com/playlist/pl9"),
+            "spotify:playlist:pl9"
+        )
+        XCTAssertEqual(
+            spotifyResolvedContextURI(
+                playerURI: "spotify:user:eli:playlist:pl9",
+                listURI: "spotify:playlist:old"
+            ),
+            "spotify:playlist:pl9"
+        )
     }
 }

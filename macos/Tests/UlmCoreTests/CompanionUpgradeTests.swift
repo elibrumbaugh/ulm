@@ -250,6 +250,25 @@ final class CompanionUpgradeTests: XCTestCase {
         XCTAssertTrue(context?.canLoadList == true)
         XCTAssertEqual(spotifyContextID(from: "spotify:album:alb9"), "alb9")
         XCTAssertNil(spotifyContextID(from: "spotify:artist:xyz"))
+        XCTAssertEqual(spotifyResolveContext(type: "artist", uri: "spotify:artist:xyz").id, "xyz")
+        XCTAssertTrue(spotifyResolveContext(type: "artist", uri: "spotify:artist:xyz").canLoadList)
+        XCTAssertEqual(
+            spotifyResolveContext(type: "", uri: "").uri,
+            spotifyLikedSongsURI
+        )
+        XCTAssertEqual(
+            spotifyResolveContext(type: "collection", uri: "spotify:user:eli:collection").kind,
+            .collection
+        )
+        XCTAssertTrue(
+            spotifySameContextURI("spotify:user:eli:playlist:pl1", "spotify:playlist:pl1")
+        )
+        XCTAssertTrue(
+            spotifySameContextURI(
+                "https://open.spotify.com/playlist/pl1",
+                "spotify:playlist:pl1"
+            )
+        )
 
         let page1 = """
         {
@@ -266,6 +285,28 @@ final class CompanionUpgradeTests: XCTestCase {
         XCTAssertEqual(parsed1?.items.count, 2)
         XCTAssertEqual(parsed1?.nextOffset, 2)
         XCTAssertEqual(parsed1?.total, 3)
+
+        let renamed = """
+        {
+          "items": [
+            {
+              "item": {
+                "name": "What's the Use?",
+                "uri": "spotify:track:2dgrYdgguVZKeCsrVb9XEs",
+                "duration_ms": 212000,
+                "artists": [{ "name": "Mac Miller" }]
+              },
+              "track": true
+            }
+          ],
+          "total": 1,
+          "offset": 0
+        }
+        """.data(using: .utf8)!
+        let parsedRenamed = parseSpotifyPlaylistItemsJSON(renamed)
+        XCTAssertEqual(parsedRenamed?.items.count, 1)
+        XCTAssertEqual(parsedRenamed?.items.first?.title, "What's the Use?")
+        XCTAssertEqual(parsedRenamed?.items.first?.uri, "spotify:track:2dgrYdgguVZKeCsrVb9XEs")
 
         var list = SpotifyContextList(contextURI: "spotify:playlist:pl1", name: "In Rainbows")
         list = mergeSpotifyContextPage(list, page: parsed1!)

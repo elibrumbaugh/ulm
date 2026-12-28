@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Network
+import os
 import Security
 import UlmCore
 
@@ -18,7 +19,10 @@ final class SpotifySession {
     var onUpdate: (() -> Void)?
     private var contextCache: [String: SpotifyContextList] = [:]
     private var loadingContext = false
+    private var loadingContextURI = ""
     private var loadingContextList = SpotifyContextList()
+    private var contextLoadGeneration = 0
+    private var lastLoggedContextURI = ""
 
     private var accessToken: String?
     private var refreshToken: String?
@@ -99,6 +103,10 @@ final class SpotifySession {
         contextList = SpotifyContextList()
         loadingContextList = SpotifyContextList()
         contextCache.removeAll()
+        loadingContext = false
+        loadingContextURI = ""
+        contextLoadGeneration += 1
+        lastLoggedContextURI = ""
         statusNote = "Spotify Queue is disconnected."
         onUpdate?()
     }
@@ -402,8 +410,9 @@ final class SpotifySession {
 
     func loadMoreContextIfNeeded(visibleEnd: Int) {
         guard let next = contextList.nextOffset, visibleEnd >= contextList.items.count - 8 else { return }
+        let generation = contextLoadGeneration
         queueQueue.async { [weak self] in
-            self?.fetchContextPage(offset: next)
+            self?.fetchContextPage(offset: next, generation: generation)
         }
     }
 
@@ -414,6 +423,7 @@ final class SpotifySession {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             URLSession.shared.dataTask(with: request) { data, response, _ in
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                spotifyLog.debug("player status=\(code, privacy: .public)")
                 if code == 204 || data == nil { return }
                 guard let data, let parsed = parseSpotifyPlayerJSON(data) else { return }
                 self.playbackContext = parsed
@@ -426,125 +436,171 @@ final class SpotifySession {
     }
 
     private func loadContextList(for context: SpotifyPlaybackContext, token: String) {
-        guard context.canLoadList, let id = context.id else {
-            if keepDisplayedContextList(incomingURI: context.uri, incomingReady: false) {
-                refreshDisplayedIndex(currentURI: context.currentURI)
-                return
-            }
-            contextList = SpotifyContextList(
-                contextURI: context.uri,
-                unavailableNote: context.uri.isEmpty ? nil : spotifyContextUnavailableNote
+        let resolved = context.resolved
+        let incomingURI = resolved.uri.isEmpty ? context.uri : resolved.uri
+        if incomingURI != lastLoggedContextURI {
+            spotifyLog.info(
+                "context change from \(self.lastLoggedContextURI, privacy: .public) to \(incomingURI, privacy: .public) kind=\(resolved.kind.rawValue, privacy: .public) track=\(context.currentURI, privacy: .public)"
             )
-            DispatchQueue.main.async { self.onUpdate?() }
+            lastLoggedContextURI = incomingURI
+        }
+        guard resolved.canLoadList else {
+            failContext(context, uri: incomingURI)
             return
         }
-        if let cached = contextCache[context.uri], cached.hasList {
+        if let cached = contextCache[incomingURI], cached.hasList {
             var reused = cached
             reused.currentIndex = spotifyCurrentTrackIndex(items: reused.items, currentURI: context.currentURI)
             contextList = reused
             loadingContextList = reused
+            spotifyLog.info(
+                "list cache hit uri=\(incomingURI, privacy: .public) items=\(reused.items.count, privacy: .public)"
+            )
             DispatchQueue.main.async { self.onUpdate?() }
-            refreshSnapshotIfNeeded(context: context, id: id, token: token, cached: cached)
+            refreshSnapshotIfNeeded(resolved: resolved, token: token, cached: cached)
             return
         }
-        if contextList.hasList {
-            refreshDisplayedIndex(currentURI: context.currentURI)
-        }
-        fetchContextMetaAndFirstPage(context: context, id: id, token: token)
-    }
-
-    private func keepDisplayedContextList(incomingURI: String, incomingReady: Bool) -> Bool {
-        spotifyKeepDisplayedContextList(
+        contextList = spotifyApplyContextListOutcome(
             current: contextList,
-            incomingContextURI: incomingURI,
-            incomingListReady: incomingReady
+            incomingURI: incomingURI,
+            outcome: .loading,
+            currentURI: context.currentURI
         )
-    }
-
-    private func refreshDisplayedIndex(currentURI: String) {
-        var kept = contextList
-        kept.currentIndex = spotifyCurrentTrackIndex(items: kept.items, currentURI: currentURI)
-        contextList = kept
         DispatchQueue.main.async { self.onUpdate?() }
+        fetchContextMetaAndFirstPage(context: context, resolved: resolved, token: token)
     }
 
     private func refreshSnapshotIfNeeded(
-        context: SpotifyPlaybackContext,
-        id: String,
+        resolved: SpotifyResolvedContext,
         token: String,
         cached: SpotifyContextList
     ) {
-        guard context.isPlaylist else { return }
-        authorizedGET(path: "/v1/playlists/\(id)?fields=name,snapshot_id", token: token) { [weak self] data, status in
+        guard resolved.kind == .playlist else { return }
+        authorizedGET(path: "/v1/playlists/\(resolved.id)?fields=name,snapshot_id", token: token) { [weak self] data, status in
             guard let self else { return }
             if spotifyContextUnavailable(status: status) { return }
             guard let data, let meta = parseSpotifyPlaylistMetaJSON(data) else { return }
-            if !spotifyContextCacheHit(cached: cached, contextURI: context.uri, snapshotID: meta.snapshotID) {
-                self.contextCache[context.uri] = nil
-                self.fetchContextMetaAndFirstPage(context: context, id: id, token: token)
+            if !spotifyContextCacheHit(cached: cached, contextURI: resolved.uri, snapshotID: meta.snapshotID) {
+                self.contextCache[resolved.uri] = nil
+                self.fetchContextMetaAndFirstPage(
+                    context: self.playbackContext,
+                    resolved: resolved,
+                    token: token
+                )
             }
         }
     }
 
-    private func fetchContextMetaAndFirstPage(context: SpotifyPlaybackContext, id: String, token: String) {
-        guard !loadingContext else { return }
+    private func fetchContextMetaAndFirstPage(
+        context: SpotifyPlaybackContext,
+        resolved: SpotifyResolvedContext,
+        token: String
+    ) {
+        if loadingContext, spotifySameContextURI(loadingContextURI, resolved.uri) {
+            return
+        }
+        contextLoadGeneration += 1
+        let generation = contextLoadGeneration
         loadingContext = true
-        if context.isPlaylist {
-            authorizedGET(path: "/v1/playlists/\(id)?fields=name,snapshot_id", token: token) { [weak self] data, status in
-                guard let self else { return }
-                if spotifyContextUnavailable(status: status) {
-                    self.failContext(context)
-                    return
-                }
+        loadingContextURI = resolved.uri
+        switch resolved.kind {
+        case .playlist:
+            authorizedGET(path: "/v1/playlists/\(resolved.id)?fields=name,snapshot_id", token: token) { [weak self] data, status in
+                guard let self, self.contextLoadGeneration == generation else { return }
+                spotifyLog.info(
+                    "playlist meta status=\(status, privacy: .public) id=\(resolved.id, privacy: .public)"
+                )
                 let meta = data.flatMap(parseSpotifyPlaylistMetaJSON)
+                if spotifyContextUnavailable(status: status) {
+                    spotifyLog.info(
+                        "playlist meta unavailable, trying items id=\(resolved.id, privacy: .public)"
+                    )
+                }
                 self.beginLoadingContext(
-                    uri: context.uri,
+                    uri: resolved.uri,
                     name: meta?.name ?? "Playlist",
                     snapshotID: meta?.snapshotID
                 )
-                self.fetchContextPage(offset: 0, token: token)
+                self.fetchContextPage(offset: 0, token: token, generation: generation)
             }
-        } else {
-            authorizedGET(path: "/v1/albums/\(id)", token: token) { [weak self] data, status in
-                guard let self else { return }
+        case .album:
+            authorizedGET(path: "/v1/albums/\(resolved.id)", token: token) { [weak self] data, status in
+                guard let self, self.contextLoadGeneration == generation else { return }
+                spotifyLog.info(
+                    "album meta status=\(status, privacy: .public) id=\(resolved.id, privacy: .public)"
+                )
                 if spotifyContextUnavailable(status: status) {
-                    self.failContext(context)
+                    self.failContext(context, uri: resolved.uri, generation: generation)
                     return
                 }
                 let name = data.flatMap(parseSpotifyAlbumMetaJSON) ?? "Album"
-                self.beginLoadingContext(uri: context.uri, name: name, snapshotID: nil)
-                self.fetchContextPage(offset: 0, token: token)
+                self.beginLoadingContext(uri: resolved.uri, name: name, snapshotID: nil)
+                self.fetchContextPage(offset: 0, token: token, generation: generation)
             }
+        case .artist:
+            authorizedGET(path: "/v1/artists/\(resolved.id)", token: token) { [weak self] data, status in
+                guard let self, self.contextLoadGeneration == generation else { return }
+                spotifyLog.info(
+                    "artist meta status=\(status, privacy: .public) id=\(resolved.id, privacy: .public)"
+                )
+                if spotifyContextUnavailable(status: status) {
+                    self.failContext(context, uri: resolved.uri, generation: generation)
+                    return
+                }
+                let name = data.flatMap(parseSpotifyAlbumMetaJSON) ?? "Artist"
+                self.beginLoadingContext(uri: resolved.uri, name: name, snapshotID: nil)
+                self.fetchContextPage(offset: 0, token: token, generation: generation)
+            }
+        case .collection:
+            beginLoadingContext(uri: resolved.uri, name: "Liked Songs", snapshotID: nil)
+            fetchContextPage(offset: 0, token: token, generation: generation)
+        case .unknown:
+            failContext(context, uri: resolved.uri, generation: generation)
         }
     }
 
-    private func fetchContextPage(offset: Int, token: String? = nil) {
+    private func fetchContextPage(offset: Int, token: String? = nil, generation: Int? = nil) {
         let work = { [weak self] (token: String) in
             guard let self else { return }
-            guard let id = self.playbackContext.id else {
-                self.loadingContext = false
-                return
-            }
+            let generation = generation ?? self.contextLoadGeneration
+            guard self.contextLoadGeneration == generation else { return }
+            let resolved = self.playbackContext.resolved
             if offset > 0, self.loadingContextList.items.isEmpty, self.contextList.hasList {
                 self.loadingContextList = self.contextList
             }
-            let path: String
-            if self.playbackContext.isPlaylist {
-                path = "/v1/playlists/\(id)/items?limit=50&offset=\(offset)"
-            } else {
-                path = "/v1/albums/\(id)/tracks?limit=50&offset=\(offset)"
-            }
-            self.authorizedGET(path: path, token: token) { data, status in
-                if self.playbackContext.isPlaylist, status == 404 {
-                    self.authorizedGET(
-                        path: "/v1/playlists/\(id)/tracks?limit=50&offset=\(offset)",
-                        token: token
-                    ) { fallback, fallbackStatus in
-                        self.finishContextPage(data: fallback, status: fallbackStatus, offset: offset)
+            switch resolved.kind {
+            case .playlist:
+                let path = spotifyPlaylistItemsPath(id: resolved.id, offset: offset)
+                self.authorizedGET(path: path, token: token) { data, status in
+                    guard self.contextLoadGeneration == generation else { return }
+                    if status == 404 || status == 403 || self.playlistPageNeedsLegacyFallback(data: data, status: status) {
+                        let legacy = spotifyPlaylistItemsPath(id: resolved.id, offset: offset, legacyTracks: true)
+                        self.authorizedGET(path: legacy, token: token) { fallback, fallbackStatus in
+                            self.finishContextPage(
+                                data: fallback,
+                                status: fallbackStatus,
+                                offset: offset,
+                                generation: generation
+                            )
+                        }
+                        return
                     }
-                    return
+                    self.finishContextPage(data: data, status: status, offset: offset, generation: generation)
                 }
-                self.finishContextPage(data: data, status: status, offset: offset)
+            case .album:
+                let path = "/v1/albums/\(resolved.id)/tracks?limit=50&offset=\(offset)"
+                self.authorizedGET(path: path, token: token) { data, status in
+                    self.finishContextPage(data: data, status: status, offset: offset, generation: generation)
+                }
+            case .collection:
+                let path = "/v1/me/tracks?limit=50&offset=\(offset)"
+                self.authorizedGET(path: path, token: token) { data, status in
+                    self.finishContextPage(data: data, status: status, offset: offset, generation: generation)
+                }
+            case .artist:
+                self.fetchArtistTracks(id: resolved.id, token: token, generation: generation)
+            case .unknown:
+                self.failContext(self.playbackContext, uri: resolved.uri, generation: generation)
             }
         }
         if let token {
@@ -557,28 +613,109 @@ final class SpotifySession {
         }
     }
 
-    private func finishContextPage(data: Data?, status: Int, offset: Int) {
-        loadingContext = false
-        if spotifyContextUnavailable(status: status) {
-            if offset == 0 { failContext(playbackContext) }
-            return
+    private func playlistPageNeedsLegacyFallback(data: Data?, status: Int) -> Bool {
+        guard status == 200, let data, let page = parseSpotifyPlaylistItemsJSON(data) else {
+            return false
         }
-        guard let data else { return }
-        let page = playbackContext.isPlaylist
-            ? parseSpotifyPlaylistItemsJSON(data, offset: offset)
-            : parseSpotifyAlbumTracksJSON(data, offset: offset)
-        guard let page else { return }
+        guard page.items.isEmpty else { return false }
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let rawItems = root["items"] as? [[String: Any]],
+            !rawItems.isEmpty
+        else {
+            return false
+        }
+        return true
+    }
+
+    private func fetchArtistTracks(id: String, token: String, generation: Int) {
+        authorizedGET(path: "/v1/artists/\(id)/top-tracks", token: token) { [weak self] data, status in
+            guard let self, self.contextLoadGeneration == generation else { return }
+            if status == 200, let data, let page = parseSpotifyArtistTopTracksJSON(data), !page.items.isEmpty {
+                self.finishArtistPage(page, generation: generation)
+                return
+            }
+            let rawName = self.loadingContextList.name.replacingOccurrences(of: "\"", with: "")
+            let query = "artist:\"\(rawName)\"".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+            let search = "/v1/search?q=\(query)&type=track&limit=10"
+            self.authorizedGET(path: search, token: token) { searchData, searchStatus in
+                guard self.contextLoadGeneration == generation else { return }
+                spotifyLog.info(
+                    "artist tracks status=\(status, privacy: .public) search=\(searchStatus, privacy: .public)"
+                )
+                if searchStatus == 200, let searchData, let page = parseSpotifyArtistSearchJSON(searchData), !page.items.isEmpty {
+                    self.finishArtistPage(page, generation: generation)
+                    return
+                }
+                self.failContext(self.playbackContext, uri: self.loadingContextURI, generation: generation)
+            }
+        }
+    }
+
+    private func finishArtistPage(_ page: SpotifyContextPage, generation: Int) {
+        guard contextLoadGeneration == generation else { return }
+        loadingContext = false
         var merged = mergeSpotifyContextPage(loadingContextList, page: page)
-        merged.currentIndex = spotifyCurrentTrackIndex(
-            items: merged.items,
+        contextList = spotifyApplyContextListOutcome(
+            current: contextList,
+            incomingURI: merged.contextURI,
+            outcome: .ready(merged),
             currentURI: playbackContext.currentURI
         )
-        merged.unavailableNote = nil
+        merged = contextList
         loadingContextList = merged
         if merged.hasList {
-            contextList = merged
             contextCache[merged.contextURI] = merged
         }
+        spotifyLog.info(
+            "artist list ready uri=\(merged.contextURI, privacy: .public) items=\(merged.items.count, privacy: .public)"
+        )
+        DispatchQueue.main.async { self.onUpdate?() }
+    }
+
+    private func finishContextPage(data: Data?, status: Int, offset: Int, generation: Int) {
+        guard contextLoadGeneration == generation else { return }
+        spotifyLog.info(
+            "list page status=\(status, privacy: .public) offset=\(offset, privacy: .public) uri=\(self.loadingContextURI, privacy: .public)"
+        )
+        if spotifyContextUnavailable(status: status) {
+            if offset == 0 { failContext(playbackContext, uri: loadingContextURI, generation: generation) }
+            return
+        }
+        guard (200..<300).contains(status), let data else {
+            if offset == 0 { failContext(playbackContext, uri: loadingContextURI, generation: generation) }
+            return
+        }
+        let kind = playbackContext.resolved.kind
+        let page: SpotifyContextPage?
+        switch kind {
+        case .album:
+            page = parseSpotifyAlbumTracksJSON(data, offset: offset)
+        case .collection:
+            page = parseSpotifySavedTracksJSON(data, offset: offset)
+        default:
+            page = parseSpotifyPlaylistItemsJSON(data, offset: offset)
+        }
+        guard let page else {
+            if offset == 0 { failContext(playbackContext, uri: loadingContextURI, generation: generation) }
+            return
+        }
+        var merged = mergeSpotifyContextPage(loadingContextList, page: page)
+        merged.unavailableNote = nil
+        loadingContextList = merged
+        contextList = spotifyApplyContextListOutcome(
+            current: contextList,
+            incomingURI: merged.contextURI,
+            outcome: .ready(merged),
+            currentURI: playbackContext.currentURI
+        )
+        if contextList.hasList {
+            contextCache[contextList.contextURI] = contextList
+        }
+        loadingContext = false
+        spotifyLog.info(
+            "list items=\(self.contextList.items.count, privacy: .public) total=\(merged.total, privacy: .public) uri=\(merged.contextURI, privacy: .public)"
+        )
         DispatchQueue.main.async { self.onUpdate?() }
     }
 
@@ -588,7 +725,7 @@ final class SpotifySession {
             name: name,
             snapshotID: snapshotID
         )
-        if contextList.contextURI == uri, contextList.hasList {
+        if spotifySameContextURI(contextList.contextURI, uri), contextList.hasList {
             var kept = contextList
             kept.name = name.isEmpty ? kept.name : name
             kept.snapshotID = snapshotID ?? kept.snapshotID
@@ -597,15 +734,18 @@ final class SpotifySession {
         }
     }
 
-    private func failContext(_ context: SpotifyPlaybackContext) {
+    private func failContext(_ context: SpotifyPlaybackContext, uri: String, generation: Int? = nil) {
+        if let generation, contextLoadGeneration != generation { return }
         loadingContext = false
-        if keepDisplayedContextList(incomingURI: context.uri, incomingReady: false) {
-            refreshDisplayedIndex(currentURI: context.currentURI)
-            return
-        }
-        contextList = SpotifyContextList(
-            contextURI: context.uri,
-            unavailableNote: spotifyContextUnavailableNote
+        loadingContextURI = ""
+        contextList = spotifyApplyContextListOutcome(
+            current: contextList,
+            incomingURI: uri.isEmpty ? context.resolved.uri : uri,
+            outcome: .unavailable,
+            currentURI: context.currentURI
+        )
+        spotifyLog.error(
+            "list unavailable uri=\(self.contextList.contextURI, privacy: .public) track=\(context.currentURI, privacy: .public)"
         )
         DispatchQueue.main.async { self.onUpdate?() }
     }
@@ -622,7 +762,9 @@ final class SpotifySession {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         URLSession.shared.dataTask(with: request) { data, response, _ in
-            completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            spotifyLog.debug("GET \(path, privacy: .public) status=\(status, privacy: .public)")
+            completion(data, status)
         }.resume()
     }
 

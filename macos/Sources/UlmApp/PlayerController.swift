@@ -349,7 +349,11 @@ final class PlayerController {
             if companionPlaylistPane == .list {
                 let rows = companionListRows
                 guard rows.indices.contains(index) else { return }
-                spotifySession.playListItem(at: index)
+                if showingSpotifyListQueueFallback {
+                    spotifySession.playQueueItem(at: index)
+                } else {
+                    spotifySession.playListItem(at: index)
+                }
             } else {
                 let rows = spotifyQueueRows
                 guard rows.indices.contains(index) else { return }
@@ -456,7 +460,16 @@ final class PlayerController {
         return nil
     }
 
+    var showingSpotifyListQueueFallback: Bool {
+        showingSpotifyListPane
+            && !spotifySession.contextList.hasList
+            && spotifySession.contextList.unavailableNote != nil
+    }
+
     var companionListRows: [SpotifyQueueItem] {
+        if showingSpotifyListQueueFallback {
+            return spotifyQueueRows
+        }
         if showingSpotifyListPane {
             return spotifySession.contextList.items
         }
@@ -469,6 +482,9 @@ final class PlayerController {
     }
 
     var companionListCurrentIndex: Int? {
+        if showingSpotifyListQueueFallback {
+            return spotifyQueueRows.isEmpty ? nil : 0
+        }
         if showingSpotifyListPane {
             return spotifySession.contextList.currentIndex
         }
