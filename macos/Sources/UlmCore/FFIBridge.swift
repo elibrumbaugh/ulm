@@ -231,6 +231,69 @@ public final class UlmEngineHandle: @unchecked Sendable {
     }
 }
 
+/// Standalone analyzer for companion PCM captured from Spotify or a browser.
+public final class UlmAnalyzerHandle: @unchecked Sendable {
+    private var raw: OpaquePointer?
+    private let lock = NSLock()
+
+    public init() {
+        raw = ulm_analyzer_create()
+    }
+
+    deinit {
+        if let raw {
+            ulm_analyzer_destroy(raw)
+        }
+    }
+
+    public var isValid: Bool { raw != nil }
+
+    public func push(samples: [Float], channels: Int, sampleRate: Int) {
+        guard channels > 0, !samples.isEmpty else { return }
+        let frames = samples.count / channels
+        guard frames > 0 else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        samples.withUnsafeBufferPointer { buf in
+            ulm_analyzer_push(raw, buf.baseAddress, UInt(frames), UInt32(channels), UInt32(sampleRate))
+        }
+    }
+
+    public func spectrum(bands: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: bands)
+        lock.lock()
+        defer { lock.unlock() }
+        let written = out.withUnsafeMutableBufferPointer { buf in
+            ulm_analyzer_spectrum(raw, buf.baseAddress, UInt(bands))
+        }
+        return Array(out.prefix(Int(written)))
+    }
+
+    public func oscilloscope(count: Int = 76) -> [Float] {
+        var out = [Float](repeating: 0, count: count)
+        lock.lock()
+        defer { lock.unlock() }
+        let written = out.withUnsafeMutableBufferPointer { buf in
+            ulm_analyzer_oscilloscope(raw, buf.baseAddress, UInt(count))
+        }
+        return Array(out.prefix(Int(written)))
+    }
+}
+
+/// Choose local engine bars or companion bars. Empty companion input stays silent.
+public func visualizerBars(
+    local: [Float],
+    companion: [Float],
+    useCompanion: Bool,
+    bands: Int
+) -> [Float] {
+    let source = useCompanion ? companion : local
+    if source.isEmpty {
+        return [Float](repeating: 0, count: max(bands, 0))
+    }
+    return source
+}
+
 /// Loaded skin tokens and optional classic sprites.
 public final class UlmSkinHandle: @unchecked Sendable {
     private var raw: OpaquePointer?

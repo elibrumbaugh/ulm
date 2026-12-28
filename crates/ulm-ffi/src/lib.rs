@@ -6,7 +6,13 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+mod analyzer;
 mod skin;
+
+pub use analyzer::{
+    ulm_analyzer_create, ulm_analyzer_destroy, ulm_analyzer_oscilloscope, ulm_analyzer_push,
+    ulm_analyzer_spectrum, UlmAnalyzer,
+};
 
 pub use skin::{
     ulm_skin_copy_sprite, ulm_skin_destroy, ulm_skin_has_sprite, ulm_skin_kind,

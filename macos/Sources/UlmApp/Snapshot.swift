@@ -40,7 +40,7 @@ enum Snapshot {
 
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 700)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 760)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
 
         try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
@@ -142,8 +142,8 @@ enum Snapshot {
     }
 
     private static func renderTower(controller: PlayerController) throws -> NSImage {
-        let scale = CGFloat(controller.scale.rawValue)
-        let size = NSSize(width: 275 * scale, height: 116 * scale)
+        let scaled = scaledWindowSize(shaded: false, scale: controller.scale)
+        let size = NSSize(width: scaled.width, height: scaled.height)
         let main = MainPlayerView(controller: controller)
         let eq = EqualizerView(controller: controller)
         let playlist = PlaylistView(controller: controller)

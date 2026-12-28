@@ -32,20 +32,44 @@ public struct LogicalRect: Equatable, Sendable {
     }
 }
 
-/// Integer window scale. Skins are authored at 1×.
-public enum IntegerScale: Int, CaseIterable, Sendable {
+/// Compact window scale. Skins are authored at 1×.
+public enum IntegerScale: Double, CaseIterable, Sendable {
     case one = 1
+    case oneHalf = 1.5
     case two = 2
 
-    public var factor: Double { Double(rawValue) }
+    public var factor: Double { rawValue }
+
+    public var label: String {
+        switch self {
+        case .one: return "1×"
+        case .oneHalf: return "1.5×"
+        case .two: return "2×"
+        }
+    }
 
     /// Compact launch zoom. AppKit already rasterizes 1× point sizes at the
     /// display backing scale, so Retina must not default the window to 2×.
     public static let launchDefault: IntegerScale = .one
 
     public mutating func toggle() {
-        self = self == .one ? .two : .one
+        switch self {
+        case .one: self = .oneHalf
+        case .oneHalf: self = .two
+        case .two: self = .one
+        }
     }
+
+    public static func from(factor: Double) -> IntegerScale {
+        if abs(factor - 1.5) < 0.01 { return .oneHalf }
+        if factor >= 1.75 { return .two }
+        return .one
+    }
+}
+
+/// Snap a scaled length to a whole point so window frames stay on the pixel grid.
+public func snappedPoint(_ value: Double) -> Double {
+    value.rounded()
 }
 
 /// Shared compact metrics at 1×.
@@ -74,7 +98,10 @@ public func scaledWindowSize(
     } else {
         logicalHeight = CompactMetrics.height
     }
-    return (CompactMetrics.width * scale.factor, logicalHeight * scale.factor)
+    return (
+        snappedPoint(CompactMetrics.width * scale.factor),
+        snappedPoint(logicalHeight * scale.factor)
+    )
 }
 
 /// Snap `moving` to `others` and optional `screen` edges within `threshold`.
@@ -286,4 +313,258 @@ public func snappedPlaylistHeight(_ height: Double) -> Double {
     let extra = height - minH
     let steps = (extra / CompactMetrics.playlistGrowStep).rounded()
     return minH + steps * CompactMetrics.playlistGrowStep
+}
+
+/// Visible compact-window frames used by restack math.
+public struct WindowLayout: Equatable, Sendable {
+    public var frames: [CompactWindowID: LogicalRect]
+    public var visible: [CompactWindowID: Bool]
+
+    public init(
+        frames: [CompactWindowID: LogicalRect],
+        visible: [CompactWindowID: Bool]
+    ) {
+        self.frames = frames
+        self.visible = visible
+    }
+
+    public func isVisible(_ id: CompactWindowID) -> Bool {
+        visible[id] ?? false
+    }
+
+    public func rect(_ id: CompactWindowID) -> LogicalRect? {
+        frames[id]
+    }
+}
+
+/// After a window changes height, keep windows docked on the moving edge flush.
+///
+/// `yUp` is true for AppKit frames. Shade keeps the visual top edge fixed, so a
+/// shorter Main window pulls EQ and Playlist up with it.
+public func restackAfterResize(
+    _ layout: WindowLayout,
+    resized: CompactWindowID,
+    previous: LogicalRect,
+    yUp: Bool = true,
+    threshold: Double = CompactMetrics.snapThreshold
+) -> WindowLayout {
+    var next = layout
+    guard let current = next.frames[resized] else { return next }
+    let dy = current.height - previous.height
+    if abs(dy) < 0.01 {
+        return next
+    }
+
+    var moved: Set<CompactWindowID> = [resized]
+    let links = dockLinks(in: next, threshold: threshold)
+    for other in CompactWindowID.allCases {
+        guard other != resized, next.isVisible(other), let rect = next.frames[other] else {
+            continue
+        }
+        let overlapX = min(previous.maxX, rect.maxX) - max(previous.minX, rect.minX)
+        let attachedBelow: Bool
+        if yUp {
+            attachedBelow = abs(rect.maxY - previous.minY) <= threshold && overlapX > 0
+        } else {
+            attachedBelow = abs(rect.minY - previous.maxY) <= threshold && overlapX > 0
+        }
+        guard attachedBelow else { continue }
+        let group = [other] + dockFollowers(of: other, links: links)
+        for follower in group where !moved.contains(follower) {
+            guard var followerRect = next.frames[follower] else { continue }
+            followerRect.y += yUp ? -dy : dy
+            next.frames[follower] = followerRect
+            moved.insert(follower)
+        }
+    }
+    return next
+}
+
+/// Close the gap left by hiding a docked window, then pull the chain below it up.
+public func restackAfterHide(
+    _ layout: WindowLayout,
+    hidden: CompactWindowID,
+    yUp: Bool = true,
+    threshold: Double = CompactMetrics.snapThreshold
+) -> WindowLayout {
+    var next = layout
+    next.visible[hidden] = false
+    guard let gone = layout.frames[hidden] else { return next }
+
+    let remaining = CompactWindowID.allCases.filter { $0 != hidden && next.isVisible($0) }
+    var above: CompactWindowID?
+    var below: [CompactWindowID] = []
+    for id in remaining {
+        guard let rect = next.frames[id] else { continue }
+        let overlapX = min(gone.maxX, rect.maxX) - max(gone.minX, rect.minX)
+        guard overlapX > 0 else { continue }
+        if yUp {
+            if abs(rect.minY - gone.maxY) <= threshold {
+                above = id
+            }
+            if abs(rect.maxY - gone.minY) <= threshold {
+                below.append(id)
+            }
+        } else {
+            if abs(rect.maxY - gone.minY) <= threshold {
+                above = id
+            }
+            if abs(rect.minY - gone.maxY) <= threshold {
+                below.append(id)
+            }
+        }
+    }
+
+    guard !below.isEmpty else { return next }
+    let links = dockLinks(in: layout, threshold: threshold)
+    var chain: [CompactWindowID] = []
+    var seen: Set<CompactWindowID> = [hidden]
+    if let above {
+        seen.insert(above)
+    }
+    for start in below {
+        for id in [start] + dockFollowers(of: start, links: links) where seen.insert(id).inserted {
+            guard let rect = layout.frames[id] else { continue }
+            let sitsBelow = yUp
+                ? rect.maxY <= gone.minY + threshold
+                : rect.minY + threshold >= gone.maxY
+            if sitsBelow {
+                chain.append(id)
+            }
+        }
+    }
+
+    if let above, let anchor = next.frames[above] {
+        var cursor = anchor
+        for id in chain.sorted(by: { lhs, rhs in
+            let ly = next.frames[lhs]?.minY ?? 0
+            let ry = next.frames[rhs]?.minY ?? 0
+            return yUp ? ly > ry : ly < ry
+        }) {
+            guard var rect = next.frames[id] else { continue }
+            if yUp {
+                rect.y = cursor.minY - rect.height
+                rect.x = cursor.x
+            } else {
+                rect.y = cursor.maxY
+                rect.x = cursor.x
+            }
+            next.frames[id] = rect
+            cursor = rect
+        }
+    } else {
+        let shift = gone.height
+        for id in chain {
+            guard var rect = next.frames[id] else { continue }
+            rect.y += yUp ? shift : -shift
+            next.frames[id] = rect
+        }
+    }
+    return next
+}
+
+/// Re-insert a shown window into a vertical tower when neighbours are still docked.
+public func restackAfterShow(
+    _ layout: WindowLayout,
+    shown: CompactWindowID,
+    yUp: Bool = true,
+    threshold: Double = CompactMetrics.snapThreshold
+) -> WindowLayout {
+    var next = layout
+    next.visible[shown] = true
+    guard shown != .main, next.isVisible(.main), let main = next.frames[.main],
+          var placed = next.frames[shown]
+    else {
+        return next
+    }
+
+    let aligned = abs(main.x - placed.x) <= threshold
+        || (min(main.maxX, placed.maxX) - max(main.minX, placed.minX)) > 0
+    guard aligned else { return next }
+
+    var parentRect = main
+    if shown == .playlist, next.isVisible(.equalizer), let eq = next.frames[.equalizer],
+       abs(eq.x - main.x) <= threshold
+    {
+        parentRect = eq
+    }
+
+    placed.x = parentRect.x
+    if yUp {
+        placed.y = parentRect.minY - placed.height
+    } else {
+        placed.y = parentRect.maxY
+    }
+    next.frames[shown] = placed
+
+    if shown == .equalizer, next.isVisible(.playlist), var playlist = next.frames[.playlist] {
+        let playlistAligned = abs(playlist.x - main.x) <= threshold
+            || (min(main.maxX, playlist.maxX) - max(main.minX, playlist.minX)) > 0
+        if playlistAligned {
+            playlist.x = placed.x
+            if yUp {
+                playlist.y = placed.minY - playlist.height
+            } else {
+                playlist.y = placed.maxY
+            }
+            next.frames[.playlist] = playlist
+        }
+    }
+    return next
+}
+
+/// Keep a vertical Main / EQ / Playlist tower flush after scale or shade.
+public func restackVisibleTower(
+    _ layout: WindowLayout,
+    yUp: Bool = true,
+    threshold: Double = CompactMetrics.snapThreshold
+) -> WindowLayout {
+    var next = layout
+    guard next.isVisible(.main), let main = next.frames[.main] else { return next }
+
+    func aligned(_ rect: LogicalRect, with other: LogicalRect) -> Bool {
+        abs(rect.x - other.x) <= threshold
+            || (min(rect.maxX, other.maxX) - max(rect.minX, other.minX)) > 0
+    }
+
+    var anchor = main
+    if next.isVisible(.equalizer), var eq = next.frames[.equalizer], aligned(eq, with: main) {
+        eq.x = main.x
+        if yUp {
+            eq.y = main.minY - eq.height
+        } else {
+            eq.y = main.maxY
+        }
+        next.frames[.equalizer] = eq
+        anchor = eq
+    }
+    if next.isVisible(.playlist), var playlist = next.frames[.playlist], aligned(playlist, with: anchor) {
+        playlist.x = anchor.x
+        if yUp {
+            playlist.y = anchor.minY - playlist.height
+        } else {
+            playlist.y = anchor.maxY
+        }
+        next.frames[.playlist] = playlist
+    }
+    return next
+}
+
+func dockLinks(in layout: WindowLayout, threshold: Double) -> [DockLink] {
+    var links: [DockLink] = []
+    let ids = CompactWindowID.allCases
+    for i in 0..<ids.count {
+        for j in 0..<ids.count where i != j {
+            guard
+                layout.isVisible(ids[i]),
+                layout.isVisible(ids[j]),
+                let parent = layout.frames[ids[i]],
+                let child = layout.frames[ids[j]]
+            else { continue }
+            if let edge = dockEdgeIfSnapped(parent: parent, child: child, threshold: threshold) {
+                links.append(DockLink(parent: ids[i], child: ids[j], edge: edge))
+            }
+        }
+    }
+    return links
 }

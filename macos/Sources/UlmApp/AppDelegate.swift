@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let nowPlaying = NowPlayingBridge()
     let companion = ExternalNowPlayingMonitor()
     var appearanceObserver: NSKeyValueObservation?
+    var alwaysOnTopItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -44,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWC.showWindow(nil)
         eqWC.showWindow(nil)
         playlistWC.showWindow(nil)
+        docking.rebuildLinks()
+        docking.rebuildChildWindows()
+        applyWindowLevels()
         NSApp.activate(ignoringOtherApps: true)
         mainWC.window?.makeKeyAndOrderFront(nil)
 
@@ -55,13 +59,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.controller.companion = track
             self.controller.companionNote = self.companion.permissionNote
+            self.controller.syncCompanionCapture()
             self.mainWC.chrome.needsDisplay = true
+            self.playlistWC.chrome.needsDisplay = true
             self.settingsModel?.reload()
             self.nowPlaying.publish()
+        }
+        controller.spotifySession.onUpdate = { [weak self] in
+            self?.playlistWC.chrome.needsDisplay = true
+            self?.settingsModel?.reload()
         }
         if controller.followExternal {
             companion.start()
         }
+        controller.syncCompanionCapture()
         appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             self?.controller.applyAutoAppearanceIfNeeded()
         }
@@ -94,9 +105,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func placeWindows() {
         guard let screen = NSScreen.main?.visibleFrame else { return }
-        let scale = CGFloat(controller.scale.rawValue)
-        let w = 275 * scale
-        let h = 116 * scale
+        let size = scaledWindowSize(shaded: false, scale: controller.scale)
+        let w = CGFloat(size.width)
+        let h = CGFloat(size.height)
         let origin = NSPoint(x: screen.midX - w / 2, y: screen.midY + 40)
         mainWC.window?.setFrame(NSRect(x: origin.x, y: origin.y, width: w, height: h), display: true)
         eqWC.window?.setFrame(NSRect(x: origin.x, y: origin.y - h, width: w, height: h), display: true)
@@ -105,8 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func tick() {
+        controller.syncCompanionCapture()
         mainWC.chrome.needsDisplay = true
-        if controller.engine.state == .playing {
+        if controller.engine.state == .playing || controller.showingCompanion {
             playlistWC.chrome.needsDisplay = true
         }
         nowPlaying.publish()
@@ -114,10 +126,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func redraw() {
         docking.applyScaleAndShade()
+        controller.syncCompanionCapture()
         mainWC.chrome.needsDisplay = true
         eqWC.chrome.needsDisplay = true
         playlistWC.chrome.needsDisplay = true
         settingsModel?.reload()
+        applySettingsAppearance()
+        applyWindowLevels()
         nowPlaying.publish()
         if let error = controller.lastError {
             mainWC.window?.title = error
@@ -150,6 +165,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             toggleWindow(.equalizer)
         case "plwin":
             toggleWindow(.playlist)
+        case "alwaysontop":
+            controller.toggleAlwaysOnTop()
+            return
         case "open":
             presentOpenPanel(append: false, controller: controller, restore: mainWC.window)
         default:
@@ -198,12 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleWindow(_ id: CompactWindowID) {
-        guard let window = docking.windows[id]?.window else { return }
-        if window.isVisible {
-            window.orderOut(nil)
-        } else {
-            window.orderFront(nil)
-        }
+        docking.toggle(id)
         controller.eqVisible = eqWC.window?.isVisible ?? false
         controller.playlistVisible = playlistWC.window?.isVisible ?? false
     }
@@ -233,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenu.addItem(withTitle: "Main Window", action: #selector(toggleMain), keyEquivalent: "1")
         viewMenu.addItem(withTitle: "Equalizer", action: #selector(toggleEq), keyEquivalent: "2")
         viewMenu.addItem(withTitle: "Playlist", action: #selector(togglePlaylist), keyEquivalent: "3")
-        viewMenu.addItem(withTitle: "Toggle 2× Scale", action: #selector(toggleScale), keyEquivalent: "d")
+        viewMenu.addItem(withTitle: "Cycle Scale", action: #selector(toggleScale), keyEquivalent: "d")
         viewMenu.addItem(NSMenuItem.separator())
         let appearanceItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
         let appearanceMenu = NSMenu(title: "Appearance")
@@ -246,6 +259,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenu.addItem(appearanceItem)
         viewItem.submenu = viewMenu
 
+        let windowItem = NSMenuItem()
+        menu.addItem(windowItem)
+        let windowMenu = NSMenu(title: "Window")
+        let alwaysItem = NSMenuItem(
+            title: "Always on Top",
+            action: #selector(toggleAlwaysOnTop),
+            keyEquivalent: "t"
+        )
+        alwaysItem.keyEquivalentModifierMask = [.command, .option]
+        alwaysItem.state = controller.alwaysOnTop ? .on : .off
+        alwaysOnTopItem = alwaysItem
+        windowMenu.addItem(alwaysItem)
+        windowMenu.addItem(NSMenuItem.separator())
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowItem.submenu = windowMenu
+        NSApp.windowsMenu = windowMenu
+
         NSApp.mainMenu = menu
         NSApp.mainMenu?.items.forEach { item in
             item.submenu?.items.forEach { menuItem in
@@ -255,6 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         appMenu.items.first?.target = NSApp
         appMenu.items.last?.target = NSApp
+        windowMenu.items.last?.target = nil
     }
 
     private func installKeys() {
@@ -291,6 +322,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         default:
             break
+        }
+        if event.modifierFlags.contains(.option) {
+            switch chars {
+            case "g":
+                toggleWindow(.equalizer)
+                controller.refresh()
+                return true
+            case "e":
+                toggleWindow(.playlist)
+                controller.refresh()
+                return true
+            default:
+                break
+            }
         }
         switch chars {
         case "z":
@@ -332,6 +377,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.toggleScale()
     }
 
+    @objc func toggleAlwaysOnTop() {
+        controller.toggleAlwaysOnTop()
+    }
+
+    private func applyWindowLevels() {
+        let level: NSWindow.Level = controller.alwaysOnTop ? .floating : .normal
+        mainWC.window?.level = level
+        eqWC.window?.level = level
+        playlistWC.window?.level = level
+        settingsWindow?.level = level
+        alwaysOnTopItem?.state = controller.alwaysOnTop ? .on : .off
+    }
+
     @objc func useBone() {
         controller.applyAppearance(.bone)
     }
@@ -352,14 +410,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.controller.refresh()
             }
             settingsModel = model
+            model.onChromeChange = { [weak self] in
+                self?.applySettingsAppearance()
+            }
             let host = NSHostingController(rootView: SettingsView(model: model))
             let window = NSWindow(contentViewController: host)
             window.title = "Settings"
-            window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 420, height: 700))
+            window.styleMask = [.titled, .closable, .resizable]
+            window.setContentSize(NSSize(width: 420, height: 640))
+            window.minSize = NSSize(width: 420, height: 420)
             settingsWindow = window
         }
+        applyWindowLevels()
         settingsModel?.reload()
+        applySettingsAppearance()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func applySettingsAppearance() {
+        guard let window = settingsWindow, let model = settingsModel else { return }
+        window.appearance = model.nsAppearance
+        window.backgroundColor = model.usesDarkChrome
+            ? NSColor(srgbRed: 20 / 255, green: 20 / 255, blue: 20 / 255, alpha: 1)
+            : NSColor(srgbRed: 243 / 255, green: 241 / 255, blue: 236 / 255, alpha: 1)
+        window.titlebarAppearsTransparent = false
     }
 }

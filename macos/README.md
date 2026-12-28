@@ -6,12 +6,14 @@ The shell:
 
 - Hosts the compact main, EQ, and playlist windows at 275×116 logical pixels
 - Snaps and docks those windows, including shade mode
-- Integer-scales 1× / 2× with nearest-neighbour filtering
+- Scales 1× / 1.5× / 2×, snapping window frames to whole points
 - Drives playback through `ulm-ffi` (`crates/ulm-ffi/include/ulm.h`)
 - Loads Ulm Studio (Bone), Ulm Studio (Charcoal), Auto appearance, or a user-supplied `.wsz` / `ulm-skin` path
 - Collapses docked window borders into a single 0.5 pt seam
 - Publishes Now Playing info and handles hardware media keys
 - Follows Spotify and YouTube Music when local playback is idle, without launching those apps
+- Taps companion audio on macOS 14.2+ so the Main visualizer can follow Spotify or YouTube Music
+- Optionally shows the Spotify Up Next queue after a PKCE login
 
 ## Build
 
