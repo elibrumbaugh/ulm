@@ -48,6 +48,10 @@ public enum IntegerScale: Double, CaseIterable, Sendable {
         }
     }
 
+    /// Compact launch zoom. AppKit already rasterizes 1× point sizes at the
+    /// display backing scale, so Retina must not default the window to 2×.
+    public static let launchDefault: IntegerScale = .one
+
     public mutating func toggle() {
         switch self {
         case .one: self = .oneHalf

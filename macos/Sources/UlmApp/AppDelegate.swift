@@ -88,7 +88,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // Compact chrome lives in NSPanels. Keep the player alive when an
+        // NSOpenPanel closes; the main window close button still quits.
         false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            mainWC?.showWindow(nil)
+            eqWC?.showWindow(nil)
+            playlistWC?.showWindow(nil)
+        }
+        mainWC?.window?.makeKeyAndOrderFront(nil)
+        return true
     }
 
     private func placeWindows() {
@@ -157,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.toggleAlwaysOnTop()
             return
         case "open":
-            presentOpenPanel(append: false, controller: controller)
+            presentOpenPanel(append: false, controller: controller, restore: mainWC.window)
         default:
             break
         }
@@ -185,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "close":
             toggleWindow(.playlist)
         case "add":
-            presentOpenPanel(append: true, controller: controller)
+            presentOpenPanel(append: true, controller: controller, restore: playlistWC.window)
         case "rem":
             if controller.model.rows.indices.contains(controller.selectedPlaylistIndex) {
                 _ = controller.engine.playlistRemove(controller.selectedPlaylistIndex)
@@ -350,11 +362,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openFiles() {
-        presentOpenPanel(append: false, controller: controller)
+        presentOpenPanel(append: false, controller: controller, restore: mainWC.window)
     }
 
     @objc func loadSkin() {
-        presentSkinPanel(controller: controller)
+        presentSkinPanel(controller: controller, restore: mainWC.window)
     }
 
     @objc func toggleMain() { toggleWindow(.main) }

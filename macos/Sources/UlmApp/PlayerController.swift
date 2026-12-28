@@ -3,9 +3,9 @@ import Foundation
 import UlmCore
 import UniformTypeIdentifiers
 
-let audioExtensions: Set<String> = ["mp3", "flac", "aac", "m4a", "ogg", "wav", "aiff", "aif"]
-let playlistExtensions: Set<String> = ["m3u", "m3u8", "pls"]
-let skinExtensions: Set<String> = ["wsz", "ulmskin", "zip"]
+let audioExtensions: Set<String> = Set(CompactFileTypes.audio)
+let playlistExtensions: Set<String> = Set(CompactFileTypes.playlist)
+let skinExtensions: Set<String> = Set(CompactFileTypes.skin)
 
 /// Built-in Ulm Studio appearance, plus a user-supplied skin.
 enum StudioAppearance: String, CaseIterable {
@@ -47,8 +47,7 @@ final class PlayerController {
         engine = UlmEngineHandle(headless: headless)
         skinPath = defaultStudioSkinPath()
         palette = SkinPalette.load(path: skinPath) ?? .studioFallback
-        let backing = NSScreen.main?.backingScaleFactor ?? 1
-        scale = backing >= 2 ? .two : .one
+        scale = IntegerScale.launchDefault
         engine.volume = 0.8
         engine.eqEnabled = true
         if UserDefaults.standard.object(forKey: "ulm.followExternal") == nil {
@@ -404,27 +403,102 @@ final class PlayerController {
     }
 }
 
-func presentOpenPanel(append: Bool, controller: PlayerController) {
-    let panel = NSOpenPanel()
-    panel.allowsMultipleSelection = true
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = true
-    panel.allowedContentTypes = []
-    panel.message = append ? "Add files or folders to the playlist" : "Open audio files or playlists"
-    panel.level = controller.alwaysOnTop ? .modalPanel : .normal
-    if panel.runModal() == .OK {
-        controller.openPaths(panel.urls, append: append)
+/// Presents `NSOpenPanel` on the main actor after the current mouse or menu event.
+/// Compact player windows are `NSPanel`s, so the open panel is shown with `begin`
+/// once click tracking has finished and the compact windows are restored afterward.
+@MainActor
+enum FilePanelPresenter {
+    private static var activePanel: NSOpenPanel?
+    private static var restoreWindow: NSWindow?
+
+    static func presentOpen(append: Bool, controller: PlayerController, restore window: NSWindow?) {
+        present(kind: append ? .add : .open, restore: window, alwaysOnTop: controller.alwaysOnTop) { urls in
+            controller.openPaths(urls, append: append)
+        }
+    }
+
+    static func presentSkin(controller: PlayerController, restore window: NSWindow?) {
+        present(kind: .skin, restore: window, alwaysOnTop: controller.alwaysOnTop) { urls in
+            guard let url = urls.first else { return }
+            _ = controller.loadSkin(path: url.path)
+        }
+    }
+
+    static func contentTypes(for configuration: FilePanelConfiguration) -> [UTType] {
+        var types: [UTType] = []
+        var seen: Set<String> = []
+        if configuration.includeFolders {
+            types.append(.folder)
+            seen.insert(UTType.folder.identifier)
+        }
+        for ext in configuration.filenameExtensions {
+            guard let type = UTType(filenameExtension: ext) else { continue }
+            if seen.insert(type.identifier).inserted {
+                types.append(type)
+            }
+        }
+        return types
+    }
+
+    private static func present(
+        kind: FilePanelKind,
+        restore window: NSWindow?,
+        alwaysOnTop: Bool,
+        handler: @escaping ([URL]) -> Void
+    ) {
+        restoreWindow = window
+        // `presentOpenPanel` already hops to the next main-queue turn so the
+        // out-of-process panel starts after click tracking finishes.
+        show(kind: kind, alwaysOnTop: alwaysOnTop, handler: handler)
+    }
+
+    private static func show(
+        kind: FilePanelKind,
+        alwaysOnTop: Bool,
+        handler: @escaping ([URL]) -> Void
+    ) {
+        if activePanel != nil { return }
+        NSApp.activate(ignoringOtherApps: true)
+
+        let configuration = filePanelConfiguration(for: kind)
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = configuration.allowsMultipleSelection
+        panel.canChooseDirectories = configuration.canChooseDirectories
+        panel.canChooseFiles = configuration.canChooseFiles
+        panel.canCreateDirectories = false
+        panel.message = configuration.message
+        panel.prompt = configuration.prompt
+        panel.treatsFilePackagesAsDirectories = true
+        panel.level = alwaysOnTop ? .modalPanel : .normal
+        let types = contentTypes(for: configuration)
+        if !types.isEmpty {
+            panel.allowedContentTypes = types
+        }
+        activePanel = panel
+        panel.begin { response in
+            activePanel = nil
+            if response == .OK {
+                handler(panel.urls)
+            }
+            restoreCompactWindows()
+        }
+    }
+
+    private static func restoreCompactWindows() {
+        NSApp.activate(ignoringOtherApps: true)
+        restoreWindow?.makeKeyAndOrderFront(nil)
+        restoreWindow = nil
     }
 }
 
-func presentSkinPanel(controller: PlayerController) {
-    let panel = NSOpenPanel()
-    panel.allowsMultipleSelection = false
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = true
-    panel.message = "Load a user-supplied .wsz archive or ulm-skin directory"
-    panel.level = controller.alwaysOnTop ? .modalPanel : .normal
-    if panel.runModal() == .OK, let url = panel.url {
-        _ = controller.loadSkin(path: url.path)
+func presentOpenPanel(append: Bool, controller: PlayerController, restore window: NSWindow? = nil) {
+    DispatchQueue.main.async {
+        FilePanelPresenter.presentOpen(append: append, controller: controller, restore: window)
+    }
+}
+
+func presentSkinPanel(controller: PlayerController, restore window: NSWindow? = nil) {
+    DispatchQueue.main.async {
+        FilePanelPresenter.presentSkin(controller: controller, restore: window)
     }
 }

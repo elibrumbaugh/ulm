@@ -3,7 +3,23 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MACOS="$ROOT/macos"
-CONFIG="${1:-release}"
+CONFIG="release"
+REGENERATE_ICON=0
+
+for arg in "$@"; do
+  case "$arg" in
+    debug|release)
+      CONFIG="$arg"
+      ;;
+    --regenerate-icon)
+      REGENERATE_ICON=1
+      ;;
+    *)
+      echo "usage: $0 [debug|release] [--regenerate-icon]" >&2
+      exit 1
+      ;;
+  esac
+done
 
 cd "$ROOT"
 if [[ "$CONFIG" == "debug" ]]; then
@@ -24,8 +40,20 @@ cp "$BIN_DIR/Ulm" "$APP/Contents/MacOS/Ulm"
 cp "$MACOS/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp -R "$ROOT/skins/ulm-studio" "$APP/Contents/Resources/skins/ulm-studio"
 cp -R "$ROOT/skins/ulm-studio-dark" "$APP/Contents/Resources/skins/ulm-studio-dark"
-"$MACOS/scripts/generate-icon.sh" "$MACOS/Resources"
-cp "$MACOS/Resources/Ulm.icns" "$APP/Contents/Resources/Ulm.icns"
+
+ICNS="$MACOS/Resources/Ulm.icns"
+if [[ "$REGENERATE_ICON" -eq 1 || ! -f "$ICNS" ]]; then
+  "$MACOS/scripts/generate-icon.sh" "$MACOS/Resources"
+fi
+if [[ ! -f "$ICNS" ]]; then
+  echo "missing app icon: $ICNS" >&2
+  exit 1
+fi
+cp "$ICNS" "$APP/Contents/Resources/Ulm.icns"
 chmod +x "$APP/Contents/MacOS/Ulm"
+
+# Apple silicon refuses unsigned binaries, and a sealed bundle keeps Info.plist
+# and resources bound for local macOS 26 launches and file-panel services.
+codesign --force --deep --sign - "$APP"
 
 echo "Built $APP"
