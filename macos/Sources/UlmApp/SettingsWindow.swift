@@ -190,7 +190,7 @@ final class SettingsModel: ObservableObject {
 
     func chooseSkin() {
         guard let player else { return }
-        presentSkinPanel(controller: player)
+        presentSkinPanel(controller: player, restore: NSApp.keyWindow)
         reload()
     }
 

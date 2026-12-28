@@ -40,6 +40,15 @@ final class WindowGeometryTests: XCTestCase {
         XCTAssertEqual(shade.height, 28)
     }
 
+    func testLaunchScaleIsCompactRegardlessOfRetinaBacking() {
+        XCTAssertEqual(IntegerScale.launchDefault, .one)
+        let launch = scaledWindowSize(shaded: false, scale: IntegerScale.launchDefault)
+        XCTAssertEqual(launch.width, CompactMetrics.width)
+        XCTAssertEqual(launch.height, CompactMetrics.height)
+        XCTAssertEqual(launch.width, 275)
+        XCTAssertEqual(launch.height, 116)
+    }
+
     func testPlaylistGrowSnapsToGrid() {
         XCTAssertEqual(snappedPlaylistHeight(116), 116)
         XCTAssertEqual(snappedPlaylistHeight(140), 141)
