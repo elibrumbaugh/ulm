@@ -18,6 +18,7 @@ final class SpotifySession {
     var onUpdate: (() -> Void)?
     private var contextCache: [String: SpotifyContextList] = [:]
     private var loadingContext = false
+    private var loadingContextList = SpotifyContextList()
 
     private var accessToken: String?
     private var refreshToken: String?
@@ -96,6 +97,7 @@ final class SpotifySession {
         currentTrackSaved = false
         playbackContext = SpotifyPlaybackContext()
         contextList = SpotifyContextList()
+        loadingContextList = SpotifyContextList()
         contextCache.removeAll()
         statusNote = "Spotify Queue is disconnected."
         onUpdate?()
@@ -330,9 +332,17 @@ final class SpotifySession {
     }
 
     func play(uri: String) {
-        guard canSearchAndLibrary, !uri.isEmpty else { return }
-        authorizedJSON(path: "/v1/me/player/play", method: "PUT", body: ["uris": [uri]]) { [weak self] _ in
-            self?.queueQueue.async { self?.refreshQueue() }
+        play(SpotifyPlayRequest(uris: [uri]))
+    }
+
+    func play(_ request: SpotifyPlayRequest) {
+        let body = request.jsonObject
+        guard canSearchAndLibrary, !body.isEmpty else { return }
+        authorizedJSON(path: "/v1/me/player/play", method: "PUT", body: body) { [weak self] _ in
+            self?.queueQueue.async {
+                self?.refreshQueue()
+                self?.refreshPlayerAndContext()
+            }
         }
     }
 
@@ -344,30 +354,48 @@ final class SpotifySession {
         }
     }
 
-    func playQueueItem(_ item: SpotifyQueueItem) {
-        if !item.uri.isEmpty {
-            play(uri: item.uri)
+    func playQueueItem(at index: Int) {
+        let rows = queue.rows
+        let action = spotifyQueueClick(
+            contextURI: resolvedContextURI(),
+            contextItems: contextList.items,
+            queueRows: rows,
+            index: index
+        )
+        switch action {
+        case .none:
+            return
+        case .play(let request):
+            play(request)
+        case .skip(let count):
+            skipForward(count)
         }
     }
 
-    func playInContext(uri: String) {
-        guard canSearchAndLibrary, !uri.isEmpty else { return }
-        let contextURI = playbackContext.uri
-        if contextURI.isEmpty {
-            play(uri: uri)
-            return
-        }
-        authorizedJSON(
-            path: "/v1/me/player/play",
-            method: "PUT",
-            body: [
-                "context_uri": contextURI,
-                "offset": ["uri": uri],
-            ]
-        ) { [weak self] _ in
-            self?.queueQueue.async {
-                self?.refreshQueue()
-                self?.refreshPlayerAndContext()
+    func playListItem(at index: Int) {
+        guard let request = spotifyListPlayRequest(
+            contextURI: resolvedContextURI(),
+            items: contextList.items,
+            index: index
+        ) else { return }
+        play(request)
+    }
+
+    private func resolvedContextURI() -> String {
+        spotifyResolvedContextURI(playerURI: playbackContext.uri, listURI: contextList.contextURI)
+    }
+
+    private func skipForward(_ count: Int) {
+        guard canSearchAndLibrary, count > 0 else { return }
+        authorized(path: "/v1/me/player/next", method: "POST") { [weak self] ok in
+            guard let self, ok else { return }
+            if count > 1 {
+                self.skipForward(count - 1)
+            } else {
+                self.queueQueue.async {
+                    self.refreshQueue()
+                    self.refreshPlayerAndContext()
+                }
             }
         }
     }
@@ -399,6 +427,10 @@ final class SpotifySession {
 
     private func loadContextList(for context: SpotifyPlaybackContext, token: String) {
         guard context.canLoadList, let id = context.id else {
+            if keepDisplayedContextList(incomingURI: context.uri, incomingReady: false) {
+                refreshDisplayedIndex(currentURI: context.currentURI)
+                return
+            }
             contextList = SpotifyContextList(
                 contextURI: context.uri,
                 unavailableNote: context.uri.isEmpty ? nil : spotifyContextUnavailableNote
@@ -410,11 +442,30 @@ final class SpotifySession {
             var reused = cached
             reused.currentIndex = spotifyCurrentTrackIndex(items: reused.items, currentURI: context.currentURI)
             contextList = reused
+            loadingContextList = reused
             DispatchQueue.main.async { self.onUpdate?() }
             refreshSnapshotIfNeeded(context: context, id: id, token: token, cached: cached)
             return
         }
+        if contextList.hasList {
+            refreshDisplayedIndex(currentURI: context.currentURI)
+        }
         fetchContextMetaAndFirstPage(context: context, id: id, token: token)
+    }
+
+    private func keepDisplayedContextList(incomingURI: String, incomingReady: Bool) -> Bool {
+        spotifyKeepDisplayedContextList(
+            current: contextList,
+            incomingContextURI: incomingURI,
+            incomingListReady: incomingReady
+        )
+    }
+
+    private func refreshDisplayedIndex(currentURI: String) {
+        var kept = contextList
+        kept.currentIndex = spotifyCurrentTrackIndex(items: kept.items, currentURI: currentURI)
+        contextList = kept
+        DispatchQueue.main.async { self.onUpdate?() }
     }
 
     private func refreshSnapshotIfNeeded(
@@ -446,8 +497,8 @@ final class SpotifySession {
                     return
                 }
                 let meta = data.flatMap(parseSpotifyPlaylistMetaJSON)
-                self.contextList = SpotifyContextList(
-                    contextURI: context.uri,
+                self.beginLoadingContext(
+                    uri: context.uri,
                     name: meta?.name ?? "Playlist",
                     snapshotID: meta?.snapshotID
                 )
@@ -461,7 +512,7 @@ final class SpotifySession {
                     return
                 }
                 let name = data.flatMap(parseSpotifyAlbumMetaJSON) ?? "Album"
-                self.contextList = SpotifyContextList(contextURI: context.uri, name: name)
+                self.beginLoadingContext(uri: context.uri, name: name, snapshotID: nil)
                 self.fetchContextPage(offset: 0, token: token)
             }
         }
@@ -473,6 +524,9 @@ final class SpotifySession {
             guard let id = self.playbackContext.id else {
                 self.loadingContext = false
                 return
+            }
+            if offset > 0, self.loadingContextList.items.isEmpty, self.contextList.hasList {
+                self.loadingContextList = self.contextList
             }
             let path: String
             if self.playbackContext.isPlaylist {
@@ -514,19 +568,41 @@ final class SpotifySession {
             ? parseSpotifyPlaylistItemsJSON(data, offset: offset)
             : parseSpotifyAlbumTracksJSON(data, offset: offset)
         guard let page else { return }
-        var merged = mergeSpotifyContextPage(contextList, page: page)
+        var merged = mergeSpotifyContextPage(loadingContextList, page: page)
         merged.currentIndex = spotifyCurrentTrackIndex(
             items: merged.items,
             currentURI: playbackContext.currentURI
         )
         merged.unavailableNote = nil
-        contextList = merged
-        contextCache[merged.contextURI] = merged
+        loadingContextList = merged
+        if merged.hasList {
+            contextList = merged
+            contextCache[merged.contextURI] = merged
+        }
         DispatchQueue.main.async { self.onUpdate?() }
+    }
+
+    private func beginLoadingContext(uri: String, name: String, snapshotID: String?) {
+        loadingContextList = SpotifyContextList(
+            contextURI: uri,
+            name: name,
+            snapshotID: snapshotID
+        )
+        if contextList.contextURI == uri, contextList.hasList {
+            var kept = contextList
+            kept.name = name.isEmpty ? kept.name : name
+            kept.snapshotID = snapshotID ?? kept.snapshotID
+            contextList = kept
+            loadingContextList = kept
+        }
     }
 
     private func failContext(_ context: SpotifyPlaybackContext) {
         loadingContext = false
+        if keepDisplayedContextList(incomingURI: context.uri, incomingReady: false) {
+            refreshDisplayedIndex(currentURI: context.currentURI)
+            return
+        }
         contextList = SpotifyContextList(
             contextURI: context.uri,
             unavailableNote: spotifyContextUnavailableNote

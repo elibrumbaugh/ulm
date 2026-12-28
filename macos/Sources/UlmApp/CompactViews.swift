@@ -1034,11 +1034,11 @@ final class PlaylistView: CompactChromeView {
         if showingList {
             controller.autoScrollCompanionPlaylistIfNeeded(visible: Int((listHeight - 4) / CompactMetrics.playlistRow))
             drawCompanionListRows(controller.companionListRows, listHeight: listHeight)
-        } else if controller.showingCompanionPlaylistChrome {
-            drawQueueRows(queueRows, listHeight: listHeight)
             if let note = controller.companionPlaylistNote {
                 StudioType.draw(note, at: NSPoint(x: S(16), y: S(height - 34)), color: p.tertiary, size: S(7))
             }
+        } else if showingQueue || (controller.showingCompanionPlaylistChrome && controller.companionPlaylistPane == .queue) {
+            drawQueueRows(queueRows, listHeight: listHeight)
         } else if model.rows.isEmpty {
             if studio {
                 let hint = controller.playlistHint
@@ -1184,7 +1184,8 @@ final class PlaylistView: CompactChromeView {
                     }
                     controller.refresh()
                 }
-            } else if controller.showingCompanionQueue || controller.showingCompanionPlaylistChrome {
+            } else if controller.companionPlaylistPane == .queue,
+                      controller.showingCompanionQueue || controller.showingCompanionPlaylistChrome {
                 let count = companionQueueRows().count
                 if row >= 0, row < count {
                     controller.selectedPlaylistIndex = row
@@ -1342,7 +1343,7 @@ final class PlaylistView: CompactChromeView {
             controller.selectedPlaylistIndex = min(controller.selectedPlaylistIndex + 1, max(controller.model.rows.count - 1, 0))
             controller.refresh()
         case 36:
-            if controller.showingCompanionQueue {
+            if controller.showingCompanionList || controller.showingCompanionQueue {
                 controller.playCompanionQueue(index: controller.selectedPlaylistIndex)
             } else {
                 _ = controller.engine.playlistPlay(index: controller.selectedPlaylistIndex)

@@ -1,0 +1,180 @@
+import Foundation
+
+/// Spotify Start/Resume Playback accepts at most this many track URIs.
+public let spotifyPlayURILimit = 100
+
+/// JSON body for `PUT /v1/me/player/play`.
+public struct SpotifyPlayRequest: Equatable, Sendable {
+    public var contextURI: String?
+    public var uris: [String]
+    public var offsetURI: String?
+    public var offsetPosition: Int?
+
+    public init(
+        contextURI: String? = nil,
+        uris: [String] = [],
+        offsetURI: String? = nil,
+        offsetPosition: Int? = nil
+    ) {
+        self.contextURI = contextURI
+        self.uris = uris
+        self.offsetURI = offsetURI
+        self.offsetPosition = offsetPosition
+    }
+
+    public var jsonObject: [String: Any] {
+        var body: [String: Any] = [:]
+        if let contextURI, !contextURI.isEmpty {
+            body["context_uri"] = contextURI
+            if let offsetPosition {
+                body["offset"] = ["position": offsetPosition]
+            } else if let offsetURI, !offsetURI.isEmpty {
+                body["offset"] = ["uri": offsetURI]
+            }
+        } else if !uris.isEmpty {
+            body["uris"] = uris
+        }
+        return body
+    }
+}
+
+/// What a QUEUE row click should do so playback keeps its context.
+public enum SpotifyQueueClick: Equatable, Sendable {
+    case none
+    case play(SpotifyPlayRequest)
+    case skip(Int)
+}
+
+/// Album, playlist, and artist URIs can be sent as `context_uri`.
+public func spotifyPlayableContextURI(_ uri: String) -> String? {
+    let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
+    let parts = trimmed.split(separator: ":")
+    guard parts.count >= 3, parts[0] == "spotify" else { return nil }
+    let kind = String(parts[1])
+    guard kind == "playlist" || kind == "album" || kind == "artist" else { return nil }
+    let id = String(parts[2])
+    return id.isEmpty ? nil : trimmed
+}
+
+/// Prefer the live player context, then the last listed context.
+public func spotifyResolvedContextURI(playerURI: String, listURI: String) -> String {
+    if let uri = spotifyPlayableContextURI(playerURI) { return uri }
+    if let uri = spotifyPlayableContextURI(listURI) { return uri }
+    return ""
+}
+
+func spotifySameTrack(_ lhs: String, _ rhs: String) -> Bool {
+    let left = lhs.trimmingCharacters(in: .whitespacesAndNewlines)
+    let right = rhs.trimmingCharacters(in: .whitespacesAndNewlines)
+    if left.isEmpty || right.isEmpty { return false }
+    if left == right { return true }
+    guard let leftID = spotifyTrackID(from: left), let rightID = spotifyTrackID(from: right) else {
+        return false
+    }
+    return leftID == rightID
+}
+
+func spotifyTrackURICount(_ uri: String, in items: [SpotifyQueueItem]) -> Int {
+    items.filter { spotifySameTrack($0.uri, uri) }.count
+}
+
+/// Visible track URIs from `index` onward, capped at the play API limit.
+public func spotifyPlayURIs(from items: [SpotifyQueueItem], startingAt index: Int) -> [String] {
+    guard items.indices.contains(index) else { return [] }
+    return items[index...]
+        .map(\.uri)
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+        .prefix(spotifyPlayURILimit)
+        .map { $0 }
+}
+
+/// Build the LIST-row play body. Keep the current context when it is known.
+public func spotifyListPlayRequest(
+    contextURI: String,
+    items: [SpotifyQueueItem],
+    index: Int
+) -> SpotifyPlayRequest? {
+    guard items.indices.contains(index) else { return nil }
+    let uri = items[index].uri.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !uri.isEmpty else { return nil }
+    if let context = spotifyPlayableContextURI(contextURI) {
+        if spotifyTrackURICount(uri, in: items) > 1 {
+            return SpotifyPlayRequest(contextURI: context, offsetPosition: index)
+        }
+        return SpotifyPlayRequest(contextURI: context, offsetURI: uri)
+    }
+    let uris = spotifyPlayURIs(from: items, startingAt: index)
+    guard !uris.isEmpty else { return nil }
+    return SpotifyPlayRequest(uris: uris)
+}
+
+/// QUEUE row 0 is the current track. Later rows skip or play without dropping LIST.
+public func spotifyQueueClick(
+    contextURI: String,
+    contextItems: [SpotifyQueueItem],
+    queueRows: [SpotifyQueueItem],
+    index: Int
+) -> SpotifyQueueClick {
+    guard queueRows.indices.contains(index) else { return .none }
+    if index == 0 { return .none }
+    let uri = queueRows[index].uri.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let context = spotifyPlayableContextURI(contextURI), !uri.isEmpty {
+        if let match = contextItems.firstIndex(where: { spotifySameTrack($0.uri, uri) }) {
+            if let request = spotifyListPlayRequest(
+                contextURI: context,
+                items: contextItems,
+                index: match
+            ) {
+                return .play(request)
+            }
+        }
+        return .skip(index)
+    }
+    let uris = spotifyPlayURIs(from: queueRows, startingAt: index)
+    guard !uris.isEmpty else { return .none }
+    return .play(SpotifyPlayRequest(uris: uris))
+}
+
+/// Keep LIST on the last readable context while a refresh is in flight, when
+/// playback loses its context, or when the new context cannot be listed.
+public func spotifyKeepDisplayedContextList(
+    current: SpotifyContextList,
+    incomingContextURI: String,
+    incomingListReady: Bool
+) -> Bool {
+    guard current.hasList else { return false }
+    if incomingListReady,
+       !incomingContextURI.isEmpty,
+       incomingContextURI != current.contextURI
+    {
+        return false
+    }
+    if incomingListReady, incomingContextURI == current.contextURI {
+        return false
+    }
+    return true
+}
+
+/// Spotify pads `/me/player/queue` with the current track repeated when
+/// playback has no album, playlist, or artist context. Collapse that trailing
+/// run so QUEUE does not fill with identical rows.
+public func collapseSpotifyQueuePadding(_ queue: SpotifyQueue) -> SpotifyQueue {
+    guard let current = queue.currentlyPlaying else { return queue }
+    var upcoming = queue.upcoming
+    guard upcoming.count >= 2 else { return queue }
+    let padURI = upcoming.last?.uri ?? ""
+    guard spotifySameTrack(padURI, current.uri) else { return queue }
+    var run = 0
+    for item in upcoming.reversed() {
+        if spotifySameTrack(item.uri, current.uri) {
+            run += 1
+        } else {
+            break
+        }
+    }
+    let allPadding = upcoming.allSatisfy { spotifySameTrack($0.uri, current.uri) }
+    guard allPadding || run >= 3 else { return queue }
+    upcoming.removeLast(run)
+    return SpotifyQueue(currentlyPlaying: current, upcoming: upcoming)
+}
