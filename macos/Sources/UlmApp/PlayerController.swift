@@ -59,6 +59,8 @@ final class PlayerController {
     var playlistScroll: Int = 0
     var companionPlaylistPane: CompanionPlaylistPane = .list
     var lastAutoScrollTrack: String = ""
+    var lastManualPlaylistScrollAt: TimeInterval?
+    var lastCompanionListIdentity: String = ""
     var lastError: String?
     var onChange: (() -> Void)?
     var followExternal: Bool
@@ -424,13 +426,21 @@ final class PlayerController {
         showingSpotifyListPane && spotifySession.contextList.hasList
     }
 
-    var showingYouTubeFullList: Bool {
+    var showingYouTubeListPane: Bool {
         showingCompanion && companion?.source == .youtubeMusic && ytmBridge.connected
-            && companionPlaylistPane == .list && !ytmBridge.state.queue.isEmpty
+            && companionPlaylistPane == .list
+    }
+
+    var showingYouTubeFullList: Bool {
+        showingYouTubeListPane && !ytmBridge.state.queue.isEmpty && !ytmBridge.state.listUnavailable
+    }
+
+    var showingYouTubeListUnavailable: Bool {
+        showingYouTubeListPane && (ytmBridge.state.listUnavailable || ytmBridge.state.queue.isEmpty)
     }
 
     var showingCompanionList: Bool {
-        showingSpotifyListPane || showingYouTubeFullList
+        showingSpotifyListPane || showingYouTubeListPane
     }
 
     var showingCompanionPlaylistChrome: Bool {
@@ -444,7 +454,7 @@ final class PlayerController {
             let name = spotifySession.contextList.name
             return name.isEmpty ? "SPOTIFY" : name.uppercased()
         }
-        if showingYouTubeFullList {
+        if showingYouTubeListPane {
             let name = ytmBridge.state.playlistTitle
             return name.isEmpty ? "YTM LIST" : name.uppercased()
         }
@@ -456,6 +466,9 @@ final class PlayerController {
     var companionPlaylistNote: String? {
         if showingCompanion, companion?.source == .spotify, companionPlaylistPane == .list {
             return spotifySession.contextList.unavailableNote
+        }
+        if showingYouTubeListUnavailable {
+            return ytmListUnavailableNote
         }
         return nil
     }
@@ -503,16 +516,45 @@ final class PlayerController {
     func scrollCompanionPlaylist(by delta: Int, visible: Int, count: Int) {
         let maxScroll = max(count - visible, 0)
         playlistScroll = min(max(playlistScroll + delta, 0), maxScroll)
+        lastManualPlaylistScrollAt = Date().timeIntervalSince1970
         if showingSpotifyContextList {
             spotifySession.loadMoreContextIfNeeded(visibleEnd: playlistScroll + visible)
         }
         refresh()
     }
 
+    func noteCompanionListIdentityIfNeeded() {
+        let identity: String
+        if companion?.source == .spotify {
+            identity = "spotify|\(spotifySession.contextList.contextURI)|\(spotifySession.playbackContext.currentURI)"
+        } else if companion?.source == .youtubeMusic {
+            identity = "ytm|\(ytmListIdentity(ytmBridge.state))|\(ytmBridge.state.currentIndex ?? -1)"
+        } else {
+            identity = ""
+        }
+        guard identity != lastCompanionListIdentity else { return }
+        let previous = lastCompanionListIdentity
+        lastCompanionListIdentity = identity
+        guard !previous.isEmpty else { return }
+        lastAutoScrollTrack = ""
+        playlistScroll = min(playlistScroll, max(companionListRows.count - 1, 0))
+    }
+
     func autoScrollCompanionPlaylistIfNeeded(visible: Int) {
+        noteCompanionListIdentityIfNeeded()
         guard showingCompanionList, let current = companionListCurrentIndex else { return }
-        let key = "\(companion?.title ?? "")|\(current)|\(companionPlaylistPane.rawValue)"
+        let contextKey: String
+        if companion?.source == .spotify {
+            contextKey = spotifySession.contextList.contextURI
+        } else {
+            contextKey = ytmBridge.state.playlistTitle
+        }
+        let key = "\(contextKey)|\(companion?.title ?? "")|\(current)|\(companionPlaylistPane.rawValue)"
         guard key != lastAutoScrollTrack else { return }
+        guard companionShouldAutoScrollNowPlaying(
+            now: Date().timeIntervalSince1970,
+            lastManualScrollAt: lastManualPlaylistScrollAt
+        ) else { return }
         lastAutoScrollTrack = key
         if current < playlistScroll {
             playlistScroll = current
@@ -535,6 +577,9 @@ final class PlayerController {
     var playlistHint: String {
         if showingCompanion, companion?.source == .spotify, !spotifySession.connected {
             return "Connect Spotify Queue in Settings"
+        }
+        if showingCompanion, companion?.source == .spotify, spotifySession.statusNote == "Reconnect Spotify" {
+            return "Reconnect Spotify"
         }
         if showingCompanion, companion?.source == .youtubeMusic, !ytmBridge.connected {
             return "Load the YouTube Music Bridge in Settings"

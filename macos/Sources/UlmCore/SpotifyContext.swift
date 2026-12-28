@@ -295,9 +295,29 @@ public func parseSpotifyPlaylistItemsJSON(_ data: Data, offset: Int = 0) -> Spot
     )
 }
 
-/// Parse `GET /v1/albums/{id}/tracks`.
+/// Parse `GET /v1/albums/{id}/tracks` and keep Spotify's disc then track order.
 public func parseSpotifyAlbumTracksJSON(_ data: Data, offset: Int = 0) -> SpotifyContextPage? {
-    parseSpotifyPlaylistItemsJSON(data, offset: offset)
+    guard var page = parseSpotifyPlaylistItemsJSON(data, offset: offset) else { return nil }
+    guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        return page
+    }
+    let rawItems = root["items"] as? [[String: Any]] ?? []
+    let ranked = rawItems.enumerated().compactMap { index, row -> (Int, Int, Int, SpotifyQueueItem)? in
+        guard let track = spotifyTrackObject(from: row), let item = parseSpotifyTrack(track) else {
+            return nil
+        }
+        let disc = jsonInt(track["disc_number"]) ?? 1
+        let number = jsonInt(track["track_number"]) ?? (index + 1)
+        return (disc, number, index, item)
+    }
+    if ranked.contains(where: { $0.0 != 1 || $0.1 != $0.2 + 1 }) {
+        page.items = ranked.sorted {
+            if $0.0 != $1.0 { return $0.0 < $1.0 }
+            if $0.1 != $1.1 { return $0.1 < $1.1 }
+            return $0.2 < $1.2
+        }.map(\.3)
+    }
+    return page
 }
 
 /// Parse `GET /v1/me/tracks`.
@@ -392,6 +412,78 @@ public enum SpotifyListFetchOutcome: Equatable, Sendable {
     case loading
     case ready(SpotifyContextList)
     case unavailable
+}
+
+/// Seconds to wait after HTTP 429. Honors Retry-After, then exponential backoff.
+public func spotifyRetryAfterSeconds(header: String?, attempt: Int) -> TimeInterval {
+    let trimmed = (header ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if let seconds = TimeInterval(trimmed), seconds > 0 {
+        return min(seconds, 120)
+    }
+    let backoff = pow(2.0, Double(max(attempt, 0)))
+    return min(max(backoff, 1), 32)
+}
+
+/// True when a 401 should refresh the token once and retry the same request.
+public func spotifyShouldRefreshAfterUnauthorized(status: Int, alreadyRetried: Bool) -> Bool {
+    status == 401 && !alreadyRetried
+}
+
+/// Cursor for progressive LIST paging. A context change bumps `generation`.
+public struct SpotifyListFetchCursor: Equatable, Sendable {
+    public var generation: Int
+    public var contextURI: String
+    public var nextOffset: Int?
+
+    public init(generation: Int = 0, contextURI: String = "", nextOffset: Int? = nil) {
+        self.generation = generation
+        self.contextURI = contextURI
+        self.nextOffset = nextOffset
+    }
+}
+
+/// Keep a page only when it still belongs to the live context fetch.
+public func spotifyShouldApplyListPage(
+    cursor: SpotifyListFetchCursor,
+    generation: Int,
+    contextURI: String
+) -> Bool {
+    cursor.generation == generation && spotifySameContextURI(cursor.contextURI, contextURI)
+}
+
+/// Advance the pager after a page lands. Nil next offset means paging is done.
+public func spotifyAdvanceListPager(
+    cursor: SpotifyListFetchCursor,
+    page: SpotifyContextPage
+) -> SpotifyListFetchCursor {
+    var next = cursor
+    next.nextOffset = page.nextOffset
+    return next
+}
+
+/// Drop in-flight pages when playback moves to another context.
+public func spotifyCancelListPager(
+    cursor: SpotifyListFetchCursor,
+    newContextURI: String
+) -> SpotifyListFetchCursor {
+    SpotifyListFetchCursor(
+        generation: cursor.generation + 1,
+        contextURI: newContextURI,
+        nextOffset: nil
+    )
+}
+
+/// Hold auto-scroll for a few seconds after the user scrolls the playlist.
+public let companionManualScrollHoldSecs: TimeInterval = 3
+
+/// Auto-scroll the playing row only when the user has not just scrolled.
+public func companionShouldAutoScrollNowPlaying(
+    now: TimeInterval,
+    lastManualScrollAt: TimeInterval?,
+    hold: TimeInterval = companionManualScrollHoldSecs
+) -> Bool {
+    guard let lastManualScrollAt else { return true }
+    return now - lastManualScrollAt >= hold
 }
 
 /// Apply a LIST fetch outcome. Retention only covers the in-flight gap.

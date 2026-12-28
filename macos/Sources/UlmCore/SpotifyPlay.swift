@@ -111,7 +111,8 @@ public func spotifyListPlayRequest(
     guard items.indices.contains(index) else { return nil }
     let uri = items[index].uri.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !uri.isEmpty else { return nil }
-    if let context = spotifyPlayableContextURI(contextURI) {
+    let resolved = spotifyResolvedContextURI(playerURI: contextURI, listURI: contextURI)
+    if let context = spotifyPlayableContextURI(resolved.isEmpty ? contextURI : resolved) {
         if spotifyTrackURICount(uri, in: items) > 1 {
             return SpotifyPlayRequest(contextURI: context, offsetPosition: index)
         }
@@ -120,6 +121,18 @@ public func spotifyListPlayRequest(
     let uris = spotifyPlayURIs(from: items, startingAt: index)
     guard !uris.isEmpty else { return nil }
     return SpotifyPlayRequest(uris: uris)
+}
+
+/// Parse a freshly loaded playlist page, then build the LIST-row play body.
+public func spotifyListPlayRequestAfterLoad(
+    playerURI: String,
+    listURI: String,
+    pageJSON: Data,
+    index: Int
+) -> SpotifyPlayRequest? {
+    guard let page = parseSpotifyPlaylistItemsJSON(pageJSON) else { return nil }
+    let contextURI = spotifyResolvedContextURI(playerURI: playerURI, listURI: listURI)
+    return spotifyListPlayRequest(contextURI: contextURI, items: page.items, index: index)
 }
 
 /// QUEUE row 0 is the current track. Later rows skip or play without dropping LIST.

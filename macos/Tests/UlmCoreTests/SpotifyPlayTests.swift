@@ -334,6 +334,57 @@ final class SpotifyPlayTests: XCTestCase {
         )
     }
 
+    func testFreshItemPlaylistClickKeepsNormalizedContextAndOffset() {
+        let payload = """
+        {
+          "items": [
+            {
+              "item": {
+                "name": "What's the Use?",
+                "uri": "spotify:track:2dgrYdgguVZKeCsrVb9XEs",
+                "duration_ms": 212000,
+                "artists": [{ "name": "Mac Miller" }]
+              },
+              "track": true
+            },
+            {
+              "item": {
+                "name": "Self Care",
+                "uri": "spotify:track:selfcare",
+                "duration_ms": 345000,
+                "artists": [{ "name": "Mac Miller" }]
+              },
+              "track": true
+            }
+          ],
+          "total": 2,
+          "offset": 0
+        }
+        """.data(using: .utf8)!
+
+        let userScoped = spotifyListPlayRequestAfterLoad(
+            playerURI: "spotify:user:eli:playlist:swimming",
+            listURI: "spotify:playlist:old",
+            pageJSON: payload,
+            index: 1
+        )
+        XCTAssertEqual(userScoped?.contextURI, "spotify:playlist:swimming")
+        XCTAssertEqual(userScoped?.offsetURI, "spotify:track:selfcare")
+        XCTAssertEqual(userScoped?.jsonObject["context_uri"] as? String, "spotify:playlist:swimming")
+        XCTAssertEqual((userScoped?.jsonObject["offset"] as? [String: String])?["uri"], "spotify:track:selfcare")
+        XCTAssertNil(userScoped?.jsonObject["uris"])
+
+        let urlForm = spotifyListPlayRequestAfterLoad(
+            playerURI: "https://open.spotify.com/playlist/swimming",
+            listURI: "",
+            pageJSON: payload,
+            index: 0
+        )
+        XCTAssertEqual(urlForm?.contextURI, "spotify:playlist:swimming")
+        XCTAssertEqual(urlForm?.offsetURI, "spotify:track:2dgrYdgguVZKeCsrVb9XEs")
+        XCTAssertEqual(urlForm?.jsonObject["context_uri"] as? String, "spotify:playlist:swimming")
+    }
+
     func testUserScopedAndURLPlaylistURIsArePlayable() {
         XCTAssertEqual(
             spotifyPlayableContextURI("spotify:user:eli:playlist:pl9"),

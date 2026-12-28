@@ -1243,7 +1243,7 @@ final class PlaylistView: CompactChromeView {
             let hint: String
             if let note = controller.companionPlaylistNote, !note.isEmpty {
                 hint = note
-            } else if controller.showingSpotifyListPane {
+            } else if controller.showingSpotifyListPane || controller.showingYouTubeListPane {
                 hint = "Loading list…"
             } else {
                 hint = controller.playlistHint

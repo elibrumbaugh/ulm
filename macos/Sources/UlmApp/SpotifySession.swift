@@ -23,6 +23,14 @@ final class SpotifySession {
     private var loadingContextList = SpotifyContextList()
     private var contextLoadGeneration = 0
     private var lastLoggedContextURI = ""
+    private var listPager = SpotifyListFetchCursor()
+    private var queueRefreshInFlight = false
+    private var playerRefreshInFlight = false
+    private var rateLimitedUntil: Date?
+    private var rateLimitAttempt = 0
+    private var tokenWaiters: [(String?) -> Void] = []
+    private var refreshingToken = false
+    private var authFailed = false
 
     private var accessToken: String?
     private var refreshToken: String?
@@ -55,7 +63,7 @@ final class SpotifySession {
     }
 
     var canSearchAndLibrary: Bool {
-        connected && !needsReconnect
+        connected && !needsReconnect && !authFailed
     }
 
     func setClientID(_ value: String) {
@@ -107,6 +115,12 @@ final class SpotifySession {
         loadingContextURI = ""
         contextLoadGeneration += 1
         lastLoggedContextURI = ""
+        listPager = SpotifyListFetchCursor()
+        queueRefreshInFlight = false
+        playerRefreshInFlight = false
+        rateLimitedUntil = nil
+        rateLimitAttempt = 0
+        authFailed = false
         statusNote = "Spotify Queue is disconnected."
         onUpdate?()
     }
@@ -117,8 +131,7 @@ final class SpotifySession {
         let timer = DispatchSource.makeTimerSource(queue: queueQueue)
         timer.schedule(deadline: .now(), repeating: 4)
         timer.setEventHandler { [weak self] in
-            self?.refreshQueue()
-            self?.refreshPlayerAndContext()
+            self?.pollSpotify()
         }
         timer.resume()
         pollTimer = timer
@@ -134,8 +147,7 @@ final class SpotifySession {
         if key != lastTrackKey {
             lastTrackKey = key
             queueQueue.async { [weak self] in
-                self?.refreshQueue()
-                self?.refreshPlayerAndContext()
+                self?.pollSpotify()
             }
         }
     }
@@ -223,15 +235,43 @@ final class SpotifySession {
         }.resume()
     }
 
-    private func refreshAccessTokenIfNeeded(completion: @escaping (String?) -> Void) {
-        if let accessToken, let expiresAt, expiresAt > Date().addingTimeInterval(30) {
+    private func pollSpotify() {
+        if let until = rateLimitedUntil, until > Date() {
+            return
+        }
+        refreshQueue()
+        refreshPlayerAndContext()
+    }
+
+    private func noteRateLimit(retryAfter: String?) {
+        rateLimitAttempt += 1
+        let wait = spotifyRetryAfterSeconds(header: retryAfter, attempt: rateLimitAttempt)
+        rateLimitedUntil = Date().addingTimeInterval(wait)
+        spotifyLog.info("rate limited wait=\(wait, privacy: .public)s")
+        DispatchQueue.main.async { [weak self] in self?.onUpdate?() }
+    }
+
+    private func markReconnectNeeded() {
+        connected = refreshToken != nil || accessToken != nil
+        authFailed = true
+        statusNote = "Reconnect Spotify"
+        spotifyLog.error("token refresh failed")
+        DispatchQueue.main.async { [weak self] in self?.onUpdate?() }
+    }
+
+    private func refreshAccessTokenIfNeeded(force: Bool = false, completion: @escaping (String?) -> Void) {
+        if !force, let accessToken, let expiresAt, expiresAt > Date().addingTimeInterval(30) {
             completion(accessToken)
             return
         }
         guard let refreshToken else {
-            completion(accessToken)
+            if force { markReconnectNeeded() }
+            completion(force ? nil : accessToken)
             return
         }
+        tokenWaiters.append(completion)
+        if refreshingToken { return }
+        refreshingToken = true
         var request = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -244,21 +284,33 @@ final class SpotifySession {
         .joined(separator: "&")
         request.httpBody = Data(body.utf8)
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
-            self?.storeTokenResponse(data: data, error: error)
-            completion(self?.accessToken)
+            guard let self else { return }
+            let ok = self.storeTokenResponse(data: data, error: error, reconnectOnFailure: force)
+            let token = ok ? self.accessToken : nil
+            let waiters = self.tokenWaiters
+            self.tokenWaiters.removeAll()
+            self.refreshingToken = false
+            for waiter in waiters {
+                waiter(token)
+            }
         }.resume()
     }
 
-    private func storeTokenResponse(data: Data?, error: Error?) {
+    @discardableResult
+    private func storeTokenResponse(data: Data?, error: Error?, reconnectOnFailure: Bool = false) -> Bool {
         guard
             error == nil,
             let data,
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let access = json["access_token"] as? String
         else {
-            statusNote = "Spotify token exchange failed."
-            DispatchQueue.main.async { [weak self] in self?.onUpdate?() }
-            return
+            if reconnectOnFailure {
+                markReconnectNeeded()
+            } else {
+                statusNote = "Spotify token exchange failed."
+                DispatchQueue.main.async { [weak self] in self?.onUpdate?() }
+            }
+            return false
         }
         accessToken = access
         if let refresh = json["refresh_token"] as? String {
@@ -274,38 +326,42 @@ final class SpotifySession {
         expiresAt = Date().addingTimeInterval(expires)
         UserDefaults.standard.set(expiresAt, forKey: "ulm.spotify.expires")
         connected = true
+        authFailed = false
         statusNote = needsReconnect
             ? "Reconnect Spotify to enable search, queue & likes."
             : "Spotify Queue is connected."
         stopListener()
         startPolling()
         DispatchQueue.main.async { [weak self] in self?.onUpdate?() }
+        return true
     }
 
     private func refreshQueue() {
+        guard !queueRefreshInFlight else { return }
+        if let until = rateLimitedUntil, until > Date() { return }
+        queueRefreshInFlight = true
         refreshAccessTokenIfNeeded { [weak self] token in
-            guard let self, let token else { return }
-            var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/queue")!)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            URLSession.shared.dataTask(with: request) { data, response, _ in
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                if code == 204 || data == nil {
-                    return
-                }
-                if code == 401 {
-                    self.connected = false
-                    self.statusNote = "Spotify Queue needs to be reconnected."
-                    DispatchQueue.main.async { self.onUpdate?() }
+            guard let self, let token else {
+                self?.queueRefreshInFlight = false
+                return
+            }
+            self.authorizedGET(path: "/v1/me/player/queue", token: token) { data, status in
+                self.queueRefreshInFlight = false
+                if status == 429 { return }
+                if status == 204 || data == nil { return }
+                if status == 401 {
+                    self.markReconnectNeeded()
                     return
                 }
                 guard let data, let parsed = parseSpotifyQueueJSON(data) else { return }
                 self.queue = parsed
+                self.rateLimitAttempt = 0
                 if let uri = parsed.currentlyPlaying?.uri, let id = spotifyTrackID(from: uri) {
                     self.currentTrackID = id
                     self.refreshSaved(id: id, token: token)
                 }
                 DispatchQueue.main.async { self.onUpdate?() }
-            }.resume()
+            }
         }
     }
 
@@ -348,8 +404,7 @@ final class SpotifySession {
         guard canSearchAndLibrary, !body.isEmpty else { return }
         authorizedJSON(path: "/v1/me/player/play", method: "PUT", body: body) { [weak self] _ in
             self?.queueQueue.async {
-                self?.refreshQueue()
-                self?.refreshPlayerAndContext()
+                self?.pollSpotify()
             }
         }
     }
@@ -401,8 +456,7 @@ final class SpotifySession {
                 self.skipForward(count - 1)
             } else {
                 self.queueQueue.async {
-                    self.refreshQueue()
-                    self.refreshPlayerAndContext()
+                    self.pollSpotify()
                 }
             }
         }
@@ -417,21 +471,40 @@ final class SpotifySession {
     }
 
     private func refreshPlayerAndContext() {
+        guard !playerRefreshInFlight else { return }
+        if let until = rateLimitedUntil, until > Date() { return }
+        playerRefreshInFlight = true
         refreshAccessTokenIfNeeded { [weak self] token in
-            guard let self, let token else { return }
-            var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player")!)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            URLSession.shared.dataTask(with: request) { data, response, _ in
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                spotifyLog.debug("player status=\(code, privacy: .public)")
-                if code == 204 || data == nil { return }
-                guard let data, let parsed = parseSpotifyPlayerJSON(data) else { return }
+            guard let self, let token else {
+                self?.playerRefreshInFlight = false
+                return
+            }
+            self.authorizedGET(path: "/v1/me/player", token: token) { data, status in
+                spotifyLog.debug("player status=\(status, privacy: .public)")
+                if status == 429 {
+                    self.playerRefreshInFlight = false
+                    return
+                }
+                if status == 401 {
+                    self.playerRefreshInFlight = false
+                    self.markReconnectNeeded()
+                    return
+                }
+                if status == 204 || data == nil {
+                    self.playerRefreshInFlight = false
+                    return
+                }
+                guard let data, let parsed = parseSpotifyPlayerJSON(data) else {
+                    self.playerRefreshInFlight = false
+                    return
+                }
                 self.playbackContext = parsed
                 if let id = spotifyTrackID(from: parsed.currentURI) {
                     self.currentTrackID = id
                 }
                 self.loadContextList(for: parsed, token: token)
-            }.resume()
+                self.playerRefreshInFlight = false
+            }
         }
     }
 
@@ -458,7 +531,19 @@ final class SpotifySession {
             )
             DispatchQueue.main.async { self.onUpdate?() }
             refreshSnapshotIfNeeded(resolved: resolved, token: token, cached: cached)
+            if let next = reused.nextOffset {
+                listPager = SpotifyListFetchCursor(
+                    generation: contextLoadGeneration,
+                    contextURI: incomingURI,
+                    nextOffset: next
+                )
+                fetchContextPage(offset: next, token: token, generation: contextLoadGeneration)
+            }
             return
+        }
+        if !spotifySameContextURI(listPager.contextURI, incomingURI) {
+            listPager = spotifyCancelListPager(cursor: listPager, newContextURI: incomingURI)
+            contextLoadGeneration = listPager.generation
         }
         contextList = spotifyApplyContextListOutcome(
             current: contextList,
@@ -499,8 +584,14 @@ final class SpotifySession {
         if loadingContext, spotifySameContextURI(loadingContextURI, resolved.uri) {
             return
         }
-        contextLoadGeneration += 1
+        if !spotifySameContextURI(loadingContextURI, resolved.uri) {
+            listPager = spotifyCancelListPager(cursor: listPager, newContextURI: resolved.uri)
+            contextLoadGeneration = listPager.generation
+        } else {
+            contextLoadGeneration += 1
+        }
         let generation = contextLoadGeneration
+        listPager = SpotifyListFetchCursor(generation: generation, contextURI: resolved.uri, nextOffset: 0)
         loadingContext = true
         loadingContextURI = resolved.uri
         switch resolved.kind {
@@ -564,6 +655,11 @@ final class SpotifySession {
             guard let self else { return }
             let generation = generation ?? self.contextLoadGeneration
             guard self.contextLoadGeneration == generation else { return }
+            guard spotifyShouldApplyListPage(
+                cursor: self.listPager,
+                generation: generation,
+                contextURI: self.loadingContextURI
+            ) else { return }
             let resolved = self.playbackContext.resolved
             if offset > 0, self.loadingContextList.items.isEmpty, self.contextList.hasList {
                 self.loadingContextList = self.contextList
@@ -674,10 +770,18 @@ final class SpotifySession {
     }
 
     private func finishContextPage(data: Data?, status: Int, offset: Int, generation: Int) {
-        guard contextLoadGeneration == generation else { return }
+        guard spotifyShouldApplyListPage(
+            cursor: listPager,
+            generation: generation,
+            contextURI: loadingContextURI
+        ) else { return }
         spotifyLog.info(
             "list page status=\(status, privacy: .public) offset=\(offset, privacy: .public) uri=\(self.loadingContextURI, privacy: .public)"
         )
+        if status == 429 || status == 401 {
+            loadingContext = false
+            return
+        }
         if spotifyContextUnavailable(status: status) {
             if offset == 0 { failContext(playbackContext, uri: loadingContextURI, generation: generation) }
             return
@@ -712,11 +816,18 @@ final class SpotifySession {
         if contextList.hasList {
             contextCache[contextList.contextURI] = contextList
         }
-        loadingContext = false
+        listPager = spotifyAdvanceListPager(cursor: listPager, page: page)
+        loadingContext = listPager.nextOffset != nil
         spotifyLog.info(
             "list items=\(self.contextList.items.count, privacy: .public) total=\(merged.total, privacy: .public) uri=\(merged.contextURI, privacy: .public)"
         )
         DispatchQueue.main.async { self.onUpdate?() }
+        if let next = listPager.nextOffset {
+            queueQueue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self, self.contextLoadGeneration == generation else { return }
+                self.fetchContextPage(offset: next, generation: generation)
+            }
+        }
     }
 
     private func beginLoadingContext(uri: String, name: String, snapshotID: String?) {
@@ -753,6 +864,8 @@ final class SpotifySession {
     private func authorizedGET(
         path: String,
         token: String,
+        retriedUnauthorized: Bool = false,
+        rateAttempt: Int = 0,
         completion: @escaping (Data?, Int) -> Void
     ) {
         guard let url = URL(string: "https://api.spotify.com\(path)") else {
@@ -761,9 +874,47 @@ final class SpotifySession {
         }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self else { return }
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
             spotifyLog.debug("GET \(path, privacy: .public) status=\(status, privacy: .public)")
+            if status == 429 {
+                let header = http?.value(forHTTPHeaderField: "Retry-After")
+                self.noteRateLimit(retryAfter: header)
+                let wait = spotifyRetryAfterSeconds(header: header, attempt: rateAttempt)
+                self.queueQueue.asyncAfter(deadline: .now() + wait) {
+                    self.authorizedGET(
+                        path: path,
+                        token: token,
+                        retriedUnauthorized: retriedUnauthorized,
+                        rateAttempt: rateAttempt + 1,
+                        completion: completion
+                    )
+                }
+                return
+            }
+            if spotifyShouldRefreshAfterUnauthorized(status: status, alreadyRetried: retriedUnauthorized) {
+                self.refreshAccessTokenIfNeeded(force: true) { fresh in
+                    guard let fresh else {
+                        completion(data, 401)
+                        return
+                    }
+                    self.authorizedGET(
+                        path: path,
+                        token: fresh,
+                        retriedUnauthorized: true,
+                        rateAttempt: rateAttempt,
+                        completion: completion
+                    )
+                }
+                return
+            }
+            if status == 401 {
+                self.markReconnectNeeded()
+            } else if (200..<300).contains(status) || status == 204 {
+                self.rateLimitAttempt = 0
+            }
             completion(data, status)
         }.resume()
     }
@@ -781,7 +932,7 @@ final class SpotifySession {
     }
 
     var webAPIPlaybackReady: Bool {
-        connected && !needsReconnect
+        connected && !needsReconnect && !authFailed
     }
 
     func toggleSaved() {
@@ -817,8 +968,30 @@ final class SpotifySession {
             var request = URLRequest(url: url)
             request.httpMethod = method
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            URLSession.shared.dataTask(with: request) { _, response, _ in
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
+                let http = response as? HTTPURLResponse
+                let code = http?.statusCode ?? 0
+                if code == 429 {
+                    self?.noteRateLimit(retryAfter: http?.value(forHTTPHeaderField: "Retry-After"))
+                    completion(false)
+                    return
+                }
+                if code == 401 {
+                    self?.refreshAccessTokenIfNeeded(force: true) { fresh in
+                        guard let self, let fresh else {
+                            completion(false)
+                            return
+                        }
+                        var retry = request
+                        retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
+                        URLSession.shared.dataTask(with: retry) { _, retryResponse, _ in
+                            let retryCode = (retryResponse as? HTTPURLResponse)?.statusCode ?? 0
+                            if retryCode == 401 { self.markReconnectNeeded() }
+                            completion((200..<300).contains(retryCode) || retryCode == 204)
+                        }.resume()
+                    }
+                    return
+                }
                 completion((200..<300).contains(code) || code == 204)
             }.resume()
         }
@@ -840,8 +1013,30 @@ final class SpotifySession {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-            URLSession.shared.dataTask(with: request) { _, response, _ in
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
+                let http = response as? HTTPURLResponse
+                let code = http?.statusCode ?? 0
+                if code == 429 {
+                    self?.noteRateLimit(retryAfter: http?.value(forHTTPHeaderField: "Retry-After"))
+                    completion(false)
+                    return
+                }
+                if code == 401 {
+                    self?.refreshAccessTokenIfNeeded(force: true) { fresh in
+                        guard let self, let fresh else {
+                            completion(false)
+                            return
+                        }
+                        var retry = request
+                        retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
+                        URLSession.shared.dataTask(with: retry) { _, retryResponse, _ in
+                            let retryCode = (retryResponse as? HTTPURLResponse)?.statusCode ?? 0
+                            if retryCode == 401 { self.markReconnectNeeded() }
+                            completion((200..<300).contains(retryCode) || retryCode == 204)
+                        }.resume()
+                    }
+                    return
+                }
                 completion((200..<300).contains(code) || code == 204)
             }.resume()
         }

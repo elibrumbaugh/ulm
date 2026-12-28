@@ -335,6 +335,116 @@ final class CompanionUpgradeTests: XCTestCase {
         XCTAssertFalse(spotifyContextCacheHit(cached: list, contextURI: "spotify:playlist:pl1", snapshotID: "snap2"))
         XCTAssertTrue(spotifyContextUnavailable(status: 403))
         XCTAssertEqual(parseSpotifyAlbumMetaJSON(Data("{\"name\":\"In Rainbows\"}".utf8)), "In Rainbows")
+
+        let album = """
+        {
+          "items": [
+            { "name": "Second", "uri": "spotify:track:b", "disc_number": 1, "track_number": 2, "duration_ms": 1000 },
+            { "name": "First", "uri": "spotify:track:a", "disc_number": 1, "track_number": 1, "duration_ms": 1000 },
+            { "name": "Disc Two", "uri": "spotify:track:c", "disc_number": 2, "track_number": 1, "duration_ms": 1000 }
+          ],
+          "total": 3,
+          "offset": 0
+        }
+        """.data(using: .utf8)!
+        XCTAssertEqual(
+            parseSpotifyAlbumTracksJSON(album)?.items.map(\.title),
+            ["First", "Second", "Disc Two"]
+        )
+
+        let liked = """
+        {
+          "items": [
+            { "track": { "name": "Newest", "uri": "spotify:track:n", "duration_ms": 1000, "artists": [{ "name": "A" }] } },
+            { "track": { "name": "Older", "uri": "spotify:track:o", "duration_ms": 1000, "artists": [{ "name": "A" }] } }
+          ],
+          "total": 2,
+          "offset": 0
+        }
+        """.data(using: .utf8)!
+        XCTAssertEqual(parseSpotifySavedTracksJSON(liked)?.items.map(\.title), ["Newest", "Older"])
+    }
+
+    func testSpotifyRetryAfterAndUnauthorizedRefresh() {
+        XCTAssertEqual(spotifyRetryAfterSeconds(header: "7", attempt: 0), 7)
+        XCTAssertEqual(spotifyRetryAfterSeconds(header: nil, attempt: 0), 1)
+        XCTAssertEqual(spotifyRetryAfterSeconds(header: "", attempt: 3), 8)
+        XCTAssertTrue(spotifyShouldRefreshAfterUnauthorized(status: 401, alreadyRetried: false))
+        XCTAssertFalse(spotifyShouldRefreshAfterUnauthorized(status: 401, alreadyRetried: true))
+        XCTAssertFalse(spotifyShouldRefreshAfterUnauthorized(status: 429, alreadyRetried: false))
+    }
+
+    func testListPagerCancelsWhenContextChangesMidFetch() {
+        var cursor = SpotifyListFetchCursor(
+            generation: 1,
+            contextURI: "spotify:playlist:swimming",
+            nextOffset: 50
+        )
+        XCTAssertTrue(
+            spotifyShouldApplyListPage(
+                cursor: cursor,
+                generation: 1,
+                contextURI: "spotify:user:eli:playlist:swimming"
+            )
+        )
+        cursor = spotifyCancelListPager(cursor: cursor, newContextURI: "spotify:album:circles")
+        XCTAssertEqual(cursor.generation, 2)
+        XCTAssertNil(cursor.nextOffset)
+        XCTAssertFalse(
+            spotifyShouldApplyListPage(
+                cursor: cursor,
+                generation: 1,
+                contextURI: "spotify:playlist:swimming"
+            )
+        )
+        XCTAssertTrue(
+            spotifyShouldApplyListPage(
+                cursor: cursor,
+                generation: 2,
+                contextURI: "spotify:album:circles"
+            )
+        )
+        let page = SpotifyContextPage(items: [], total: 120, offset: 50, nextOffset: 100)
+        cursor = spotifyAdvanceListPager(cursor: cursor, page: page)
+        XCTAssertEqual(cursor.nextOffset, 100)
+    }
+
+    func testAutoScrollYieldsToRecentManualScroll() {
+        XCTAssertTrue(companionShouldAutoScrollNowPlaying(now: 10, lastManualScrollAt: nil))
+        XCTAssertFalse(companionShouldAutoScrollNowPlaying(now: 10, lastManualScrollAt: 8))
+        XCTAssertTrue(companionShouldAutoScrollNowPlaying(now: 12, lastManualScrollAt: 8))
+    }
+
+    func testYtmListSwapAndUnavailableNote() {
+        let first = YtmBridgeState(
+            title: "Nude",
+            queue: [YtmQueueItem(title: "Nude", videoId: "aaa")],
+            playlistTitle: "In Rainbows"
+        )
+        let swapped = YtmBridgeState(
+            title: "Intro",
+            queue: [YtmQueueItem(title: "Intro", videoId: "zzz")],
+            playlistTitle: "Swimming"
+        )
+        XCTAssertTrue(ytmShouldSwapList(previous: first, next: swapped))
+        XCTAssertFalse(ytmShouldSwapList(previous: first, next: first))
+        XCTAssertEqual(ytmListUnavailableNote, "YouTube Music doesn't share this list.")
+
+        let unavailable = """
+        {
+          "type": "state",
+          "title": "Nude",
+          "artist": "Radiohead",
+          "playing": true,
+          "queue": [],
+          "playlistTitle": "In Rainbows",
+          "listUnavailable": true
+        }
+        """.data(using: .utf8)!
+        let decoded = decodeYtmBridgeState(unavailable)
+        XCTAssertEqual(decoded?.listUnavailable, true)
+        XCTAssertTrue(decoded?.queue.isEmpty == true)
+        XCTAssertTrue(ytmShouldSwapList(previous: first, next: decoded!))
     }
 
     func testPreferredSourceCycle() {
