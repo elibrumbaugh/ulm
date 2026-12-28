@@ -152,7 +152,9 @@ public func parseSpotifyQueueJSON(_ data: Data) -> SpotifyQueue? {
     if current == nil && upcoming.isEmpty && root["currently_playing"] == nil && root["queue"] == nil {
         return nil
     }
-    return SpotifyQueue(currentlyPlaying: current, upcoming: upcoming)
+    return collapseSpotifyQueuePadding(
+        SpotifyQueue(currentlyPlaying: current, upcoming: upcoming)
+    )
 }
 
 func parseSpotifyTrack(_ raw: [String: Any]) -> SpotifyQueueItem? {

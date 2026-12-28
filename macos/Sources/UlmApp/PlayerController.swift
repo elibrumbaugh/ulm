@@ -346,15 +346,15 @@ final class PlayerController {
 
     func playCompanionQueue(index: Int) {
         if companion?.source == .spotify {
-            if showingSpotifyContextList {
+            if companionPlaylistPane == .list {
                 let rows = companionListRows
                 guard rows.indices.contains(index) else { return }
-                spotifySession.playInContext(uri: rows[index].uri)
+                spotifySession.playListItem(at: index)
             } else {
                 let rows = spotifyQueueRows
                 guard rows.indices.contains(index) else { return }
                 if index == 0 { return }
-                spotifySession.playQueueItem(rows[index])
+                spotifySession.playQueueItem(at: index)
             }
         } else if companion?.source == .youtubeMusic {
             companionMonitor?.playQueueIndex(index)
@@ -411,9 +411,13 @@ final class PlayerController {
         showingSpotifyQueue || showingYouTubeQueue
     }
 
-    var showingSpotifyContextList: Bool {
+    var showingSpotifyListPane: Bool {
         showingCompanion && companion?.source == .spotify && spotifySession.connected
-            && companionPlaylistPane == .list && spotifySession.contextList.hasList
+            && companionPlaylistPane == .list
+    }
+
+    var showingSpotifyContextList: Bool {
+        showingSpotifyListPane && spotifySession.contextList.hasList
     }
 
     var showingYouTubeFullList: Bool {
@@ -422,7 +426,7 @@ final class PlayerController {
     }
 
     var showingCompanionList: Bool {
-        showingSpotifyContextList || showingYouTubeFullList
+        showingSpotifyListPane || showingYouTubeFullList
     }
 
     var showingCompanionPlaylistChrome: Bool {
@@ -432,7 +436,7 @@ final class PlayerController {
     }
 
     var companionPlaylistTitle: String {
-        if showingSpotifyContextList {
+        if showingSpotifyListPane {
             let name = spotifySession.contextList.name
             return name.isEmpty ? "SPOTIFY" : name.uppercased()
         }
@@ -453,7 +457,7 @@ final class PlayerController {
     }
 
     var companionListRows: [SpotifyQueueItem] {
-        if showingSpotifyContextList {
+        if showingSpotifyListPane {
             return spotifySession.contextList.items
         }
         if showingYouTubeFullList {
@@ -465,7 +469,7 @@ final class PlayerController {
     }
 
     var companionListCurrentIndex: Int? {
-        if showingSpotifyContextList {
+        if showingSpotifyListPane {
             return spotifySession.contextList.currentIndex
         }
         if showingYouTubeFullList {
