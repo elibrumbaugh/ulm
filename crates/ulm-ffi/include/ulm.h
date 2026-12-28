@@ -210,6 +210,11 @@ enum UlmStatus {
 typedef int32_t UlmStatus;
 
 /**
+ * Opaque analyzer handle used by companion audio taps.
+ */
+typedef struct UlmAnalyzer UlmAnalyzer;
+
+/**
  * Opaque engine handle.
  */
 typedef struct UlmEngine UlmEngine;
@@ -489,6 +494,35 @@ UlmStatus ulm_engine_playlist_play_index(struct UlmEngine *engine, uintptr_t ind
  * Write up to `count` oscilloscope samples in `-1.0..=1.0`. Returns the number written.
  */
 uintptr_t ulm_engine_oscilloscope(struct UlmEngine *engine, float *out, uintptr_t count);
+
+/**
+ * Create a companion analyzer. Returns null on failure.
+ */
+struct UlmAnalyzer *ulm_analyzer_create(void);
+
+/**
+ * Destroy an analyzer created by [`ulm_analyzer_create`].
+ */
+void ulm_analyzer_destroy(struct UlmAnalyzer *analyzer);
+
+/**
+ * Push interleaved PCM. `channels` is typically 1 or 2.
+ */
+void ulm_analyzer_push(struct UlmAnalyzer *analyzer,
+                       const float *samples,
+                       uintptr_t frames,
+                       uint32_t channels,
+                       uint32_t sample_rate);
+
+/**
+ * Write up to `bands` spectrum bars in `0.0..=1.0`. Returns the number written.
+ */
+uintptr_t ulm_analyzer_spectrum(struct UlmAnalyzer *analyzer, float *out, uintptr_t bands);
+
+/**
+ * Write up to `count` oscilloscope samples. Returns the number written.
+ */
+uintptr_t ulm_analyzer_oscilloscope(struct UlmAnalyzer *analyzer, float *out, uintptr_t count);
 
 /**
  * Load a `.wsz`, `.ulmskin`, or directory containing `skin.toml`.

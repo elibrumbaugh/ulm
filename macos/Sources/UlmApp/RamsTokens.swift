@@ -9,6 +9,10 @@ enum RamsTokens {
     static let muted = Color(red: 92 / 255, green: 89 / 255, blue: 83 / 255)
     static let tertiary = Color(red: 140 / 255, green: 135 / 255, blue: 126 / 255)
     static let hairline = Color(red: 207 / 255, green: 202 / 255, blue: 192 / 255)
+    static let charcoalInk = Color(red: 232 / 255, green: 228 / 255, blue: 220 / 255)
+    static let charcoalMuted = Color(red: 168 / 255, green: 162 / 255, blue: 152 / 255)
+    static let charcoalTertiary = Color(red: 122 / 255, green: 118 / 255, blue: 110 / 255)
+    static let charcoalHairline = Color(red: 48 / 255, green: 46 / 255, blue: 42 / 255)
     static let accent = Color(red: 217 / 255, green: 84 / 255, blue: 30 / 255)
 
     static let grid4: CGFloat = 4

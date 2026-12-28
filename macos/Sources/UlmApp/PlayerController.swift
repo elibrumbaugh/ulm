@@ -37,6 +37,11 @@ final class PlayerController {
     var companion: ExternalTrack?
     var companionNote: String?
     var companionMonitor: ExternalNowPlayingMonitor?
+    var liveVisualizerEnabled: Bool
+    var alwaysOnTop: Bool
+    let companionTap = CompanionAudioTap()
+    let spotifySession = SpotifySession()
+    private var spotifyPolling = false
 
     init(headless: Bool = false) {
         engine = UlmEngineHandle(headless: headless)
@@ -51,6 +56,12 @@ final class PlayerController {
         } else {
             followExternal = UserDefaults.standard.bool(forKey: "ulm.followExternal")
         }
+        if UserDefaults.standard.object(forKey: "ulm.liveVisualizer") == nil {
+            liveVisualizerEnabled = true
+        } else {
+            liveVisualizerEnabled = UserDefaults.standard.bool(forKey: "ulm.liveVisualizer")
+        }
+        alwaysOnTop = UserDefaults.standard.bool(forKey: "ulm.alwaysOnTop")
     }
 
     var showingCompanion: Bool {
@@ -99,7 +110,88 @@ final class PlayerController {
             companion = nil
             companionMonitor?.stop()
         }
+        if !enabled {
+            companionTap.stop()
+            spotifySession.stopPolling()
+        }
         refresh()
+    }
+
+    func setAlwaysOnTop(_ enabled: Bool) {
+        alwaysOnTop = enabled
+        UserDefaults.standard.set(enabled, forKey: "ulm.alwaysOnTop")
+        refresh()
+    }
+
+    func toggleAlwaysOnTop() {
+        setAlwaysOnTop(!alwaysOnTop)
+    }
+
+    func setLiveVisualizer(_ enabled: Bool) {
+        liveVisualizerEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "ulm.liveVisualizer")
+        if enabled {
+            companionTap.resetFailure()
+        }
+        syncCompanionCapture()
+        refresh()
+    }
+
+    func syncCompanionCapture() {
+        if showingCompanion, liveVisualizerEnabled {
+            companionTap.start()
+        } else {
+            companionTap.stop()
+        }
+        if showingCompanion, companion?.source == .spotify, spotifySession.connected {
+            if !spotifyPolling {
+                spotifySession.startPolling()
+                spotifyPolling = true
+            }
+            spotifySession.refreshIfTrackChanged(companion)
+        } else if spotifyPolling {
+            spotifySession.stopPolling()
+            spotifyPolling = false
+        }
+    }
+
+    func visualizerSpectrum(bands: Int) -> [Float] {
+        visualizerBars(
+            local: engine.spectrum(bands: bands),
+            companion: companionTap.analyzer.spectrum(bands: bands),
+            useCompanion: showingCompanion && companionTap.active,
+            bands: bands
+        )
+    }
+
+    func visualizerOscilloscope(count: Int) -> [Float] {
+        if showingCompanion && companionTap.active {
+            return companionTap.analyzer.oscilloscope(count: count)
+        }
+        return engine.oscilloscope(count: count)
+    }
+
+    var showingSpotifyQueue: Bool {
+        showingCompanion && companion?.source == .spotify && spotifySession.connected
+            && !spotifySession.queue.rows.isEmpty
+    }
+
+    var spotifyQueueRows: [SpotifyQueueItem] {
+        spotifySession.queue.rows
+    }
+
+    var playlistHint: String {
+        if showingCompanion, companion?.source == .spotify, !spotifySession.connected {
+            return "Connect Spotify Queue in Settings"
+        }
+        return "Drop files or press Open"
+    }
+
+    var liveVisualizerNote: String {
+        if !liveVisualizerEnabled {
+            return "Live visualizer for Spotify & YouTube Music is off."
+        }
+        return companionTap.statusNote
     }
 
     var model: TransportModel {
@@ -155,6 +247,22 @@ final class PlayerController {
     func applyAutoAppearanceIfNeeded() {
         guard appearance == .auto else { return }
         applyAppearance(.auto)
+    }
+
+    /// Settings chrome follows Bone, Charcoal, or the system when Auto is on.
+    var settingsUsesDarkChrome: Bool {
+        switch appearance {
+        case .bone:
+            return false
+        case .charcoal:
+            return true
+        case .auto:
+            return NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        case .custom:
+            guard let canvas = palette.canvas.usingColorSpace(.sRGB) else { return false }
+            let luminance = 0.2126 * canvas.redComponent + 0.7152 * canvas.greenComponent + 0.0722 * canvas.blueComponent
+            return luminance < 0.45
+        }
     }
 
     func openPaths(_ urls: [URL], append: Bool) {
@@ -303,6 +411,7 @@ func presentOpenPanel(append: Bool, controller: PlayerController) {
     panel.canChooseFiles = true
     panel.allowedContentTypes = []
     panel.message = append ? "Add files or folders to the playlist" : "Open audio files or playlists"
+    panel.level = controller.alwaysOnTop ? .modalPanel : .normal
     if panel.runModal() == .OK {
         controller.openPaths(panel.urls, append: append)
     }
@@ -314,6 +423,7 @@ func presentSkinPanel(controller: PlayerController) {
     panel.canChooseDirectories = true
     panel.canChooseFiles = true
     panel.message = "Load a user-supplied .wsz archive or ulm-skin directory"
+    panel.level = controller.alwaysOnTop ? .modalPanel : .normal
     if panel.runModal() == .OK, let url = panel.url {
         _ = controller.loadSkin(path: url.path)
     }

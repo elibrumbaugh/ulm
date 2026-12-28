@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UlmCore
 
@@ -5,94 +6,136 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RamsTokens.grid12) {
-            header
-            section("WINDOW") {
-                Picker("Scale", selection: $model.scale) {
-                    Text("1×").tag(1)
-                    Text("2×").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: model.scale) { _, value in
-                    model.applyScale(value)
-                }
-            }
-            section("APPEARANCE") {
-                Picker("Skin", selection: $model.appearance) {
-                    Text("Ulm Studio (Bone)").tag("bone")
-                    Text("Ulm Studio (Charcoal)").tag("charcoal")
-                    Text("Auto (Match macOS)").tag("auto")
-                    Text("Custom").tag("custom")
-                }
-                .onChange(of: model.appearance) { _, value in
-                    model.applyAppearance(value)
-                }
-                HStack(spacing: RamsTokens.grid8) {
-                    Text(model.skinName)
-                        .font(.system(size: 13))
-                        .foregroundStyle(RamsTokens.ink)
-                    Spacer()
-                    Button("Load .wsz / ulm-skin…") { model.chooseSkin() }
-                }
-            }
-            section("PLAYBACK") {
-                Picker("ReplayGain", selection: $model.replayGain) {
-                    Text("Off").tag(0)
-                    Text("Track").tag(1)
-                    Text("Album").tag(2)
-                }
-                .onChange(of: model.replayGain) { _, value in
-                    model.applyReplayGain(value)
-                }
-                Toggle("Gapless playback", isOn: $model.gapless)
-                    .onChange(of: model.gapless) { _, value in
-                        model.applyGapless(value)
+        ScrollView {
+            VStack(alignment: .leading, spacing: RamsTokens.grid12) {
+                header
+                section("WINDOW") {
+                    Picker("Scale", selection: $model.scale) {
+                        Text("1×").tag(1.0)
+                        Text("1.5×").tag(1.5)
+                        Text("2×").tag(2.0)
                     }
-                Toggle("Follow Spotify & YouTube Music when idle", isOn: $model.followExternal)
-                    .onChange(of: model.followExternal) { _, value in
-                        model.applyFollowExternal(value)
+                    .pickerStyle(.segmented)
+                    .onChange(of: model.scale) { _, value in
+                        model.applyScale(value)
                     }
-                if let note = model.companionNote {
-                    Text(note)
+                    Toggle("Always on top", isOn: $model.alwaysOnTop)
+                        .onChange(of: model.alwaysOnTop) { _, value in
+                            model.applyAlwaysOnTop(value)
+                        }
+                }
+                section("APPEARANCE") {
+                    Picker("Skin", selection: $model.appearance) {
+                        Text("Ulm Studio (Bone)").tag("bone")
+                        Text("Ulm Studio (Charcoal)").tag("charcoal")
+                        Text("Auto (Match macOS)").tag("auto")
+                        Text("Custom").tag("custom")
+                    }
+                    .onChange(of: model.appearance) { _, value in
+                        model.applyAppearance(value)
+                    }
+                    HStack(spacing: RamsTokens.grid8) {
+                        Text(model.skinName)
+                            .font(.system(size: 13))
+                            .foregroundStyle(model.ink)
+                        Spacer()
+                        Button("Load .wsz / ulm-skin…") { model.chooseSkin() }
+                    }
+                }
+                section("PLAYBACK") {
+                    Picker("ReplayGain", selection: $model.replayGain) {
+                        Text("Off").tag(0)
+                        Text("Track").tag(1)
+                        Text("Album").tag(2)
+                    }
+                    .onChange(of: model.replayGain) { _, value in
+                        model.applyReplayGain(value)
+                    }
+                    Toggle("Gapless playback", isOn: $model.gapless)
+                        .onChange(of: model.gapless) { _, value in
+                            model.applyGapless(value)
+                        }
+                    Toggle("Follow Spotify & YouTube Music when idle", isOn: $model.followExternal)
+                        .onChange(of: model.followExternal) { _, value in
+                            model.applyFollowExternal(value)
+                        }
+                    if let note = model.companionNote {
+                        Text(note)
+                            .font(.system(size: 12))
+                            .foregroundStyle(model.muted)
+                    }
+                    Toggle("Live visualizer for Spotify & YouTube Music", isOn: $model.liveVisualizer)
+                        .onChange(of: model.liveVisualizer) { _, value in
+                            model.applyLiveVisualizer(value)
+                        }
+                    Text(model.liveVisualizerNote)
                         .font(.system(size: 12))
-                        .foregroundStyle(RamsTokens.muted)
+                        .foregroundStyle(model.muted)
+                    Text(model.outputInfo)
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(model.muted)
                 }
-                Text(model.outputInfo)
-                    .font(.system(size: 12).monospacedDigit())
-                    .foregroundStyle(RamsTokens.muted)
-            }
-            section("KEYBOARD") {
-                VStack(alignment: .leading, spacing: RamsTokens.grid4) {
-                    ForEach(SettingsModel.shortcuts, id: \.0) { row in
-                        HStack {
-                            Text(row.0)
-                                .font(.system(size: 12).monospacedDigit())
-                                .foregroundStyle(RamsTokens.ink)
-                                .frame(width: 92, alignment: .leading)
-                            Text(row.1)
-                                .font(.system(size: 12))
-                                .foregroundStyle(RamsTokens.muted)
-                            Spacer()
+                section("SPOTIFY QUEUE") {
+                    Text("Optional. Spotify’s local API does not expose Up Next, so Ulm can read the queue with your own Spotify Developer Client ID.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
+                    TextField("Spotify Client ID", text: $model.spotifyClientID)
+                        .textFieldStyle(.roundedBorder)
+                        .onChange(of: model.spotifyClientID) { _, value in
+                            model.applySpotifyClientID(value)
+                        }
+                    Text("Redirect URI: \(spotifyRedirectURI)")
+                        .font(.system(size: 12).monospaced())
+                        .foregroundStyle(model.muted)
+                        .textSelection(.enabled)
+                    HStack(spacing: RamsTokens.grid8) {
+                        Button(model.spotifyConnected ? "Reconnect Spotify" : "Connect Spotify") {
+                            model.connectSpotify()
+                        }
+                        if model.spotifyConnected {
+                            Button("Disconnect") { model.disconnectSpotify() }
+                        }
+                    }
+                    Text(model.spotifyNote)
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
+                }
+                section("KEYBOARD") {
+                    VStack(alignment: .leading, spacing: RamsTokens.grid4) {
+                        ForEach(SettingsModel.shortcuts, id: \.0) { row in
+                            HStack {
+                                Text(row.0)
+                                    .font(.system(size: 12).monospacedDigit())
+                                    .foregroundStyle(model.ink)
+                                    .frame(width: 92, alignment: .leading)
+                                Text(row.1)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(model.muted)
+                                Spacer()
+                            }
                         }
                     }
                 }
             }
-            Spacer(minLength: 0)
+            .padding(RamsTokens.grid12 * 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(RamsTokens.grid12 * 2)
-        .frame(width: 420, height: 700)
-        .background(RamsTokens.boneSurface)
+        .frame(minWidth: 420, minHeight: 420)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(model.surface)
+        .preferredColorScheme(model.preferredColorScheme)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: RamsTokens.grid4) {
             Text("Ulm")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(RamsTokens.ink)
+                .foregroundStyle(model.ink)
             Text("Compact local player")
                 .font(.system(size: 12))
-                .foregroundStyle(RamsTokens.tertiary)
+                .foregroundStyle(model.tertiary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -100,22 +143,24 @@ struct SettingsView: View {
             Text(title)
                 .font(.system(size: 11, weight: .medium))
                 .tracking(0.8)
-                .foregroundStyle(RamsTokens.tertiary)
+                .foregroundStyle(model.tertiary)
             VStack(alignment: .leading, spacing: RamsTokens.grid8) {
                 content()
             }
             .padding(RamsTokens.grid12)
-            .background(RamsTokens.boneRecessed)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(model.recessed)
             .overlay(
                 RoundedRectangle(cornerRadius: RamsTokens.grid8, style: .continuous)
-                    .stroke(RamsTokens.hairline, lineWidth: RamsTokens.hairlineWidth)
+                    .stroke(model.hairline, lineWidth: RamsTokens.hairlineWidth)
             )
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 final class SettingsModel: ObservableObject {
-    @Published var scale: Int
+    @Published var scale: Double
     @Published var skinName: String
     @Published var appearance: String
     @Published var replayGain: Int
@@ -123,9 +168,17 @@ final class SettingsModel: ObservableObject {
     @Published var followExternal: Bool
     @Published var companionNote: String?
     @Published var outputInfo: String
+    @Published var liveVisualizer: Bool
+    @Published var liveVisualizerNote: String
+    @Published var spotifyClientID: String
+    @Published var spotifyConnected: Bool
+    @Published var spotifyNote: String
+    @Published var usesDarkChrome: Bool
+    @Published var alwaysOnTop: Bool
 
     weak var player: PlayerController?
     var onScale: ((IntegerScale) -> Void)?
+    var onChromeChange: (() -> Void)?
 
     static let shortcuts: [(String, String)] = [
         ("Space", "Play / pause"),
@@ -133,15 +186,17 @@ final class SettingsModel: ObservableObject {
         ("← →", "Seek ±5 seconds"),
         ("↑ ↓", "Volume"),
         ("S / R", "Shuffle / repeat"),
+        ("⌥G / ⌥E", "Equalizer / playlist"),
         ("⌘O", "Open files"),
         ("⌘1 ⌘2 ⌘3", "Main, EQ, playlist"),
-        ("⌘D", "Toggle 2× scale"),
+        ("⌘D", "Cycle 1×, 1.5×, 2× scale"),
+        ("⌥⌘T", "Always on top"),
         ("⌘,", "Settings"),
     ]
 
     init(player: PlayerController) {
         self.player = player
-        scale = player.scale.rawValue
+        scale = player.scale.factor
         skinName = player.palette.name
         appearance = player.appearance.rawValue
         replayGain = Int(player.engine.replayGain)
@@ -149,11 +204,39 @@ final class SettingsModel: ObservableObject {
         followExternal = player.followExternal
         companionNote = player.companionNote
         outputInfo = Self.describeOutput(player)
+        liveVisualizer = player.liveVisualizerEnabled
+        liveVisualizerNote = player.liveVisualizerNote
+        spotifyClientID = player.spotifySession.clientID
+        spotifyConnected = player.spotifySession.connected
+        spotifyNote = player.spotifySession.statusNote
+        usesDarkChrome = player.settingsUsesDarkChrome
+        alwaysOnTop = player.alwaysOnTop
     }
+
+    var preferredColorScheme: ColorScheme? {
+        if appearance == StudioAppearance.auto.rawValue {
+            return nil
+        }
+        return usesDarkChrome ? .dark : .light
+    }
+
+    var nsAppearance: NSAppearance? {
+        if appearance == StudioAppearance.auto.rawValue {
+            return nil
+        }
+        return NSAppearance(named: usesDarkChrome ? .darkAqua : .aqua)
+    }
+
+    var surface: Color { usesDarkChrome ? RamsTokens.charcoalSurface : RamsTokens.boneSurface }
+    var recessed: Color { usesDarkChrome ? RamsTokens.charcoalRecessed : RamsTokens.boneRecessed }
+    var ink: Color { usesDarkChrome ? RamsTokens.charcoalInk : RamsTokens.ink }
+    var muted: Color { usesDarkChrome ? RamsTokens.charcoalMuted : RamsTokens.muted }
+    var tertiary: Color { usesDarkChrome ? RamsTokens.charcoalTertiary : RamsTokens.tertiary }
+    var hairline: Color { usesDarkChrome ? RamsTokens.charcoalHairline : RamsTokens.hairline }
 
     func reload() {
         guard let player else { return }
-        scale = player.scale.rawValue
+        scale = player.scale.factor
         skinName = player.palette.name
         appearance = player.appearance.rawValue
         replayGain = Int(player.engine.replayGain)
@@ -161,10 +244,23 @@ final class SettingsModel: ObservableObject {
         followExternal = player.followExternal
         companionNote = player.companionNote
         outputInfo = Self.describeOutput(player)
+        liveVisualizer = player.liveVisualizerEnabled
+        liveVisualizerNote = player.liveVisualizerNote
+        spotifyClientID = player.spotifySession.clientID
+        spotifyConnected = player.spotifySession.connected
+        spotifyNote = player.spotifySession.statusNote
+        usesDarkChrome = player.settingsUsesDarkChrome
+        alwaysOnTop = player.alwaysOnTop
+        onChromeChange?()
     }
 
-    func applyScale(_ value: Int) {
-        let next: IntegerScale = value == 2 ? .two : .one
+    func applyAlwaysOnTop(_ value: Bool) {
+        player?.setAlwaysOnTop(value)
+        reload()
+    }
+
+    func applyScale(_ value: Double) {
+        let next = IntegerScale.from(factor: value)
         player?.scale = next
         onScale?(next)
         player?.refresh()
@@ -180,6 +276,26 @@ final class SettingsModel: ObservableObject {
 
     func applyFollowExternal(_ value: Bool) {
         player?.setFollowExternal(value)
+        reload()
+    }
+
+    func applyLiveVisualizer(_ value: Bool) {
+        player?.setLiveVisualizer(value)
+        reload()
+    }
+
+    func applySpotifyClientID(_ value: String) {
+        player?.spotifySession.setClientID(value)
+    }
+
+    func connectSpotify() {
+        player?.spotifySession.connect()
+        reload()
+    }
+
+    func disconnectSpotify() {
+        player?.spotifySession.disconnect()
+        reload()
     }
 
     func applyAppearance(_ value: String) {

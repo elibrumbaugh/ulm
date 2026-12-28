@@ -21,6 +21,8 @@ let ulmLink: [LinkerSetting] = [
     .linkedFramework("SwiftUI"),
     .linkedFramework("UniformTypeIdentifiers"),
     .linkedFramework("MediaPlayer"),
+    .linkedFramework("Network"),
+    .linkedFramework("CryptoKit"),
 ]
 
 let package = Package(
