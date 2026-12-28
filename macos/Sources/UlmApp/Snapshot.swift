@@ -40,7 +40,7 @@ enum Snapshot {
 
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 760)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 980)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
 
         try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
@@ -62,6 +62,18 @@ enum Snapshot {
             size: NSSize(width: 550, height: 232),
             to: directory.appendingPathComponent("companion-spotify-2x.png")
         )
+        try write(
+            view: eq,
+            size: NSSize(width: 550, height: 232),
+            to: directory.appendingPathComponent("companion-eq-2x.png")
+        )
+        controller.visMode = .vu
+        try write(
+            view: main,
+            size: NSSize(width: 550, height: 232),
+            to: directory.appendingPathComponent("companion-vu-2x.png")
+        )
+        controller.visMode = .spectrum
         controller.companion = nil
         controller.scale = .one
     }

@@ -11,7 +11,7 @@ mod skin;
 
 pub use analyzer::{
     ulm_analyzer_create, ulm_analyzer_destroy, ulm_analyzer_oscilloscope, ulm_analyzer_push,
-    ulm_analyzer_spectrum, UlmAnalyzer,
+    ulm_analyzer_spectrum, ulm_analyzer_vu, UlmAnalyzer,
 };
 
 pub use skin::{
@@ -802,6 +802,31 @@ pub unsafe extern "C" fn ulm_engine_oscilloscope(
     let samples = engine.inner.oscilloscope();
     let n = samples.len().min(count);
     ptr::copy_nonoverlapping(samples.as_ptr(), out, n);
+    n
+}
+
+/// Write 4 VU values: left RMS, right RMS, left peak, right peak in `0.0..=1.0`.
+#[no_mangle]
+pub unsafe extern "C" fn ulm_engine_vu(
+    engine: *mut UlmEngine,
+    out: *mut f32,
+    count: usize,
+) -> usize {
+    let Some(engine) = engine_mut(engine) else {
+        return 0;
+    };
+    if out.is_null() || count == 0 {
+        return 0;
+    }
+    let levels = engine.inner.vu_levels();
+    let values = [
+        levels.left_rms,
+        levels.right_rms,
+        levels.left_peak,
+        levels.right_peak,
+    ];
+    let n = values.len().min(count);
+    ptr::copy_nonoverlapping(values.as_ptr(), out, n);
     n
 }
 

@@ -23,6 +23,7 @@ let ulmLink: [LinkerSetting] = [
     .linkedFramework("MediaPlayer"),
     .linkedFramework("Network"),
     .linkedFramework("CryptoKit"),
+    .linkedFramework("Carbon"),
 ]
 
 let package = Package(

@@ -18,24 +18,33 @@ public struct ExternalTrack: Equatable, Sendable {
     public var source: ExternalSource
     public var title: String
     public var artist: String
+    public var album: String
     public var durationSecs: Double?
     public var positionSecs: Double?
     public var playing: Bool
+    public var volume: Double?
+    public var liked: Bool?
 
     public init(
         source: ExternalSource,
         title: String,
         artist: String,
+        album: String = "",
         durationSecs: Double? = nil,
         positionSecs: Double? = nil,
-        playing: Bool = false
+        playing: Bool = false,
+        volume: Double? = nil,
+        liked: Bool? = nil
     ) {
         self.source = source
         self.title = title
         self.artist = artist
+        self.album = album
         self.durationSecs = durationSecs
         self.positionSecs = positionSecs
         self.playing = playing
+        self.volume = volume
+        self.liked = liked
     }
 
     public var sourceLine: String {
@@ -53,17 +62,68 @@ public enum CompanionOwner: Equatable, Sendable {
     case external
 }
 
-/// Local Ulm playback always wins while playing or paused.
+/// User-selected companion source. Auto keeps the previous idle-follow rule.
+public enum PreferredCompanionSource: String, Equatable, Sendable, CaseIterable {
+    case auto
+    case local
+    case spotify
+    case youtubeMusic
+
+    public var pillLabel: String {
+        switch self {
+        case .auto, .local: return "LOCAL"
+        case .spotify: return "SPOTIFY"
+        case .youtubeMusic: return "YTM"
+        }
+    }
+}
+
+/// Local Ulm playback always wins while playing or paused, unless the user
+/// pinned a companion source.
 public func companionOwner(
     localState: UlmPlayState,
     followEnabled: Bool,
-    external: ExternalTrack?
+    external: ExternalTrack?,
+    preferred: PreferredCompanionSource = .auto
 ) -> CompanionOwner {
+    if preferred == .local {
+        return .local
+    }
+    if preferred == .spotify || preferred == .youtubeMusic {
+        if followEnabled, let external, !external.title.isEmpty {
+            if preferred == .spotify, external.source == .spotify { return .external }
+            if preferred == .youtubeMusic, external.source == .youtubeMusic { return .external }
+        }
+        return .local
+    }
     if localState == .playing || localState == .paused {
         return .local
     }
     if followEnabled, let external, !external.title.isEmpty {
         return .external
+    }
+    return .local
+}
+
+/// Next source in the Main-window pill cycle.
+public func nextPreferredSource(
+    current: PreferredCompanionSource,
+    spotifyAvailable: Bool,
+    youtubeAvailable: Bool
+) -> PreferredCompanionSource {
+    let order: [PreferredCompanionSource] = [.local, .spotify, .youtubeMusic]
+    let start: PreferredCompanionSource = current == .auto ? .local : current
+    guard let index = order.firstIndex(of: start) else { return .local }
+    for step in 1...order.count {
+        let candidate = order[(index + step) % order.count]
+        switch candidate {
+        case .local, .auto:
+            return .local
+        case .spotify:
+            if spotifyAvailable { return .spotify }
+        case .youtubeMusic:
+            if youtubeAvailable { return .youtubeMusic }
+        }
     }
     return .local
 }
@@ -81,6 +141,7 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
     var artist = ""
     var durationMs: Double?
     var position: Double?
+    var volume: Double?
 
     if text.contains("|") {
         let parts = text.split(separator: "|", omittingEmptySubsequences: false).map {
@@ -92,6 +153,9 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
         artist = parts[2]
         if parts.count > 3 { durationMs = Double(parts[3]) }
         if parts.count > 4 { position = Double(parts[4]) }
+        if parts.count > 5, let rawVolume = Double(parts[5]) {
+            volume = spotifyVolumeFraction(rawVolume)
+        }
     } else {
         for line in text.split(whereSeparator: \.isNewline) {
             let pair = line.split(separator: "=", maxSplits: 1).map {
@@ -109,6 +173,10 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
                 durationMs = Double(pair[1])
             case "position", "player position":
                 position = Double(pair[1])
+            case "volume", "sound volume":
+                if let rawVolume = Double(pair[1]) {
+                    volume = spotifyVolumeFraction(rawVolume)
+                }
             default:
                 break
             }
@@ -124,7 +192,8 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
         artist: artist,
         durationSecs: durationSecs,
         positionSecs: position,
-        playing: playing
+        playing: playing,
+        volume: volume
     )
 }
 

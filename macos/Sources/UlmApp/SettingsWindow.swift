@@ -23,6 +23,14 @@ struct SettingsView: View {
                         .onChange(of: model.alwaysOnTop) { _, value in
                             model.applyAlwaysOnTop(value)
                         }
+                    Toggle("Show menu bar icon", isOn: $model.menuBar)
+                        .onChange(of: model.menuBar) { _, value in
+                            model.applyMenuBar(value)
+                        }
+                    Toggle("Auto-hide EQ during companion playback", isOn: $model.autoHideEq)
+                        .onChange(of: model.autoHideEq) { _, value in
+                            model.applyAutoHideEq(value)
+                        }
                 }
                 section("APPEARANCE") {
                     Picker("Skin", selection: $model.appearance) {
@@ -99,8 +107,34 @@ struct SettingsView: View {
                     Text(model.spotifyNote)
                         .font(.system(size: 12))
                         .foregroundStyle(model.muted)
+                    if model.spotifyNeedsReconnect {
+                        Text("Reconnect Spotify to enable search, queue & likes.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(model.ink)
+                    }
+                }
+                section("YOUTUBE MUSIC BRIDGE") {
+                    Text(model.ytmBridgeNote)
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
+                    Text("Load the unpacked extension from extensions/ytm-bridge (also copied into Ulm.app/Contents/Resources/extensions/ytm-bridge):")
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
+                    Text("1. Open chrome://extensions, arc://extensions, brave://extensions, or edge://extensions\n2. Turn on Developer mode\n3. Load unpacked and choose the ytm-bridge folder\n4. Open music.youtube.com")
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
+                    Text("If the extension is not installed, Ulm keeps the existing AppleScript fallback.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
                 }
                 section("KEYBOARD") {
+                    Toggle("Global hotkeys", isOn: $model.globalHotkeys)
+                        .onChange(of: model.globalHotkeys) { _, value in
+                            model.applyGlobalHotkeys(value)
+                        }
+                    Text("⌃⌥Space play/pause, ⌃⌥← previous, ⌃⌥→ next, ⌃⌥U show/hide, ⌃⌥J jump. No Accessibility permission.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(model.muted)
                     VStack(alignment: .leading, spacing: RamsTokens.grid4) {
                         ForEach(SettingsModel.shortcuts, id: \.0) { row in
                             HStack {
@@ -175,6 +209,11 @@ final class SettingsModel: ObservableObject {
     @Published var spotifyNote: String
     @Published var usesDarkChrome: Bool
     @Published var alwaysOnTop: Bool
+    @Published var menuBar: Bool
+    @Published var autoHideEq: Bool
+    @Published var globalHotkeys: Bool
+    @Published var ytmBridgeNote: String
+    @Published var spotifyNeedsReconnect: Bool
 
     weak var player: PlayerController?
     var onScale: ((IntegerScale) -> Void)?
@@ -187,6 +226,9 @@ final class SettingsModel: ObservableObject {
         ("↑ ↓", "Volume"),
         ("S / R", "Shuffle / repeat"),
         ("⌥G / ⌥E", "Equalizer / playlist"),
+        ("J / ⌘J", "Jump to track"),
+        ("L", "Like / save current companion track"),
+        ("⌘C ⌘V ⌘X ⌘A", "Copy, paste, cut, select all in text fields"),
         ("⌘O", "Open files"),
         ("⌘1 ⌘2 ⌘3", "Main, EQ, playlist"),
         ("⌘D", "Cycle 1×, 1.5×, 2× scale"),
@@ -211,6 +253,11 @@ final class SettingsModel: ObservableObject {
         spotifyNote = player.spotifySession.statusNote
         usesDarkChrome = player.settingsUsesDarkChrome
         alwaysOnTop = player.alwaysOnTop
+        menuBar = player.menuBarEnabled
+        autoHideEq = player.autoHideEqInCompanion
+        globalHotkeys = player.globalHotkeysEnabled
+        ytmBridgeNote = player.ytmBridgeNote
+        spotifyNeedsReconnect = player.spotifySession.needsReconnect
     }
 
     var preferredColorScheme: ColorScheme? {
@@ -251,7 +298,27 @@ final class SettingsModel: ObservableObject {
         spotifyNote = player.spotifySession.statusNote
         usesDarkChrome = player.settingsUsesDarkChrome
         alwaysOnTop = player.alwaysOnTop
+        menuBar = player.menuBarEnabled
+        autoHideEq = player.autoHideEqInCompanion
+        globalHotkeys = player.globalHotkeysEnabled
+        ytmBridgeNote = player.ytmBridgeNote
+        spotifyNeedsReconnect = player.spotifySession.needsReconnect
         onChromeChange?()
+    }
+
+    func applyMenuBar(_ value: Bool) {
+        player?.setMenuBar(value)
+        reload()
+    }
+
+    func applyAutoHideEq(_ value: Bool) {
+        player?.setAutoHideEqInCompanion(value)
+        reload()
+    }
+
+    func applyGlobalHotkeys(_ value: Bool) {
+        player?.setGlobalHotkeys(value)
+        reload()
     }
 
     func applyAlwaysOnTop(_ value: Bool) {

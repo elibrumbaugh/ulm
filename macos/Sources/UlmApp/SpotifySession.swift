@@ -10,7 +10,14 @@ final class SpotifySession {
     private(set) var connected = false
     private(set) var queue = SpotifyQueue()
     private(set) var statusNote: String = "Spotify Queue is disconnected."
+    private(set) var grantedScopes: String
+    private(set) var currentTrackID: String?
+    private(set) var currentTrackSaved = false
+    private(set) var playbackContext = SpotifyPlaybackContext()
+    private(set) var contextList = SpotifyContextList()
     var onUpdate: (() -> Void)?
+    private var contextCache: [String: SpotifyContextList] = [:]
+    private var loadingContext = false
 
     private var accessToken: String?
     private var refreshToken: String?
@@ -26,13 +33,24 @@ final class SpotifySession {
         clientID = UserDefaults.standard.string(forKey: "ulm.spotify.clientID") ?? ""
         accessToken = KeychainStore.read("spotify.access")
         refreshToken = KeychainStore.read("spotify.refresh")
+        grantedScopes = UserDefaults.standard.string(forKey: "ulm.spotify.scopes") ?? ""
         if let expiry = UserDefaults.standard.object(forKey: "ulm.spotify.expires") as? Date {
             expiresAt = expiry
         }
         connected = refreshToken != nil || accessToken != nil
         if connected {
-            statusNote = "Spotify Queue is connected."
+            statusNote = needsReconnect
+                ? "Reconnect Spotify to enable search, queue & likes."
+                : "Spotify Queue is connected."
         }
+    }
+
+    var needsReconnect: Bool {
+        connected && (grantedScopes.isEmpty || spotifyScopesNeedReconnect(grantedScopes))
+    }
+
+    var canSearchAndLibrary: Bool {
+        connected && !needsReconnect
     }
 
     func setClientID(_ value: String) {
@@ -72,6 +90,13 @@ final class SpotifySession {
         KeychainStore.delete("spotify.access")
         KeychainStore.delete("spotify.refresh")
         UserDefaults.standard.removeObject(forKey: "ulm.spotify.expires")
+        UserDefaults.standard.removeObject(forKey: "ulm.spotify.scopes")
+        grantedScopes = ""
+        currentTrackID = nil
+        currentTrackSaved = false
+        playbackContext = SpotifyPlaybackContext()
+        contextList = SpotifyContextList()
+        contextCache.removeAll()
         statusNote = "Spotify Queue is disconnected."
         onUpdate?()
     }
@@ -83,6 +108,7 @@ final class SpotifySession {
         timer.schedule(deadline: .now(), repeating: 4)
         timer.setEventHandler { [weak self] in
             self?.refreshQueue()
+            self?.refreshPlayerAndContext()
         }
         timer.resume()
         pollTimer = timer
@@ -99,6 +125,7 @@ final class SpotifySession {
             lastTrackKey = key
             queueQueue.async { [weak self] in
                 self?.refreshQueue()
+                self?.refreshPlayerAndContext()
             }
         }
     }
@@ -229,11 +256,17 @@ final class SpotifySession {
             KeychainStore.write("spotify.refresh", refresh)
         }
         KeychainStore.write("spotify.access", access)
+        if let scope = json["scope"] as? String, !scope.isEmpty {
+            grantedScopes = scope
+            UserDefaults.standard.set(scope, forKey: "ulm.spotify.scopes")
+        }
         let expires = (json["expires_in"] as? Double) ?? 3600
         expiresAt = Date().addingTimeInterval(expires)
         UserDefaults.standard.set(expiresAt, forKey: "ulm.spotify.expires")
         connected = true
-        statusNote = "Spotify Queue is connected."
+        statusNote = needsReconnect
+            ? "Reconnect Spotify to enable search, queue & likes."
+            : "Spotify Queue is connected."
         stopListener()
         startPolling()
         DispatchQueue.main.async { [weak self] in self?.onUpdate?() }
@@ -257,7 +290,341 @@ final class SpotifySession {
                 }
                 guard let data, let parsed = parseSpotifyQueueJSON(data) else { return }
                 self.queue = parsed
+                if let uri = parsed.currentlyPlaying?.uri, let id = spotifyTrackID(from: uri) {
+                    self.currentTrackID = id
+                    self.refreshSaved(id: id, token: token)
+                }
                 DispatchQueue.main.async { self.onUpdate?() }
+            }.resume()
+        }
+    }
+
+    func search(query: String, completion: @escaping ([JumpHit]) -> Void) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSearchAndLibrary, !trimmed.isEmpty else {
+            completion([])
+            return
+        }
+        refreshAccessTokenIfNeeded { token in
+            guard let token else {
+                completion([])
+                return
+            }
+            var parts = URLComponents(string: "https://api.spotify.com/v1/search")
+            parts?.queryItems = [
+                URLQueryItem(name: "q", value: trimmed),
+                URLQueryItem(name: "type", value: "track"),
+                URLQueryItem(name: "limit", value: "8"),
+            ]
+            guard let url = parts?.url else {
+                completion([])
+                return
+            }
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            URLSession.shared.dataTask(with: request) { data, _, _ in
+                let hits = data.map(parseSpotifySearchJSON) ?? []
+                DispatchQueue.main.async { completion(hits) }
+            }.resume()
+        }
+    }
+
+    func play(uri: String) {
+        guard canSearchAndLibrary, !uri.isEmpty else { return }
+        authorizedJSON(path: "/v1/me/player/play", method: "PUT", body: ["uris": [uri]]) { [weak self] _ in
+            self?.queueQueue.async { self?.refreshQueue() }
+        }
+    }
+
+    func enqueue(uri: String) {
+        guard canSearchAndLibrary, !uri.isEmpty else { return }
+        let encoded = uri.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? uri
+        authorized(path: "/v1/me/player/queue?uri=\(encoded)", method: "POST") { [weak self] _ in
+            self?.queueQueue.async { self?.refreshQueue() }
+        }
+    }
+
+    func playQueueItem(_ item: SpotifyQueueItem) {
+        if !item.uri.isEmpty {
+            play(uri: item.uri)
+        }
+    }
+
+    func playInContext(uri: String) {
+        guard canSearchAndLibrary, !uri.isEmpty else { return }
+        let contextURI = playbackContext.uri
+        if contextURI.isEmpty {
+            play(uri: uri)
+            return
+        }
+        authorizedJSON(
+            path: "/v1/me/player/play",
+            method: "PUT",
+            body: [
+                "context_uri": contextURI,
+                "offset": ["uri": uri],
+            ]
+        ) { [weak self] _ in
+            self?.queueQueue.async {
+                self?.refreshQueue()
+                self?.refreshPlayerAndContext()
+            }
+        }
+    }
+
+    func loadMoreContextIfNeeded(visibleEnd: Int) {
+        guard let next = contextList.nextOffset, visibleEnd >= contextList.items.count - 8 else { return }
+        queueQueue.async { [weak self] in
+            self?.fetchContextPage(offset: next)
+        }
+    }
+
+    private func refreshPlayerAndContext() {
+        refreshAccessTokenIfNeeded { [weak self] token in
+            guard let self, let token else { return }
+            var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player")!)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            URLSession.shared.dataTask(with: request) { data, response, _ in
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 204 || data == nil { return }
+                guard let data, let parsed = parseSpotifyPlayerJSON(data) else { return }
+                self.playbackContext = parsed
+                if let id = spotifyTrackID(from: parsed.currentURI) {
+                    self.currentTrackID = id
+                }
+                self.loadContextList(for: parsed, token: token)
+            }.resume()
+        }
+    }
+
+    private func loadContextList(for context: SpotifyPlaybackContext, token: String) {
+        guard context.canLoadList, let id = context.id else {
+            contextList = SpotifyContextList(
+                contextURI: context.uri,
+                unavailableNote: context.uri.isEmpty ? nil : spotifyContextUnavailableNote
+            )
+            DispatchQueue.main.async { self.onUpdate?() }
+            return
+        }
+        if let cached = contextCache[context.uri], cached.hasList {
+            var reused = cached
+            reused.currentIndex = spotifyCurrentTrackIndex(items: reused.items, currentURI: context.currentURI)
+            contextList = reused
+            DispatchQueue.main.async { self.onUpdate?() }
+            refreshSnapshotIfNeeded(context: context, id: id, token: token, cached: cached)
+            return
+        }
+        fetchContextMetaAndFirstPage(context: context, id: id, token: token)
+    }
+
+    private func refreshSnapshotIfNeeded(
+        context: SpotifyPlaybackContext,
+        id: String,
+        token: String,
+        cached: SpotifyContextList
+    ) {
+        guard context.isPlaylist else { return }
+        authorizedGET(path: "/v1/playlists/\(id)?fields=name,snapshot_id", token: token) { [weak self] data, status in
+            guard let self else { return }
+            if spotifyContextUnavailable(status: status) { return }
+            guard let data, let meta = parseSpotifyPlaylistMetaJSON(data) else { return }
+            if !spotifyContextCacheHit(cached: cached, contextURI: context.uri, snapshotID: meta.snapshotID) {
+                self.contextCache[context.uri] = nil
+                self.fetchContextMetaAndFirstPage(context: context, id: id, token: token)
+            }
+        }
+    }
+
+    private func fetchContextMetaAndFirstPage(context: SpotifyPlaybackContext, id: String, token: String) {
+        guard !loadingContext else { return }
+        loadingContext = true
+        if context.isPlaylist {
+            authorizedGET(path: "/v1/playlists/\(id)?fields=name,snapshot_id", token: token) { [weak self] data, status in
+                guard let self else { return }
+                if spotifyContextUnavailable(status: status) {
+                    self.failContext(context)
+                    return
+                }
+                let meta = data.flatMap(parseSpotifyPlaylistMetaJSON)
+                self.contextList = SpotifyContextList(
+                    contextURI: context.uri,
+                    name: meta?.name ?? "Playlist",
+                    snapshotID: meta?.snapshotID
+                )
+                self.fetchContextPage(offset: 0, token: token)
+            }
+        } else {
+            authorizedGET(path: "/v1/albums/\(id)", token: token) { [weak self] data, status in
+                guard let self else { return }
+                if spotifyContextUnavailable(status: status) {
+                    self.failContext(context)
+                    return
+                }
+                let name = data.flatMap(parseSpotifyAlbumMetaJSON) ?? "Album"
+                self.contextList = SpotifyContextList(contextURI: context.uri, name: name)
+                self.fetchContextPage(offset: 0, token: token)
+            }
+        }
+    }
+
+    private func fetchContextPage(offset: Int, token: String? = nil) {
+        let work = { [weak self] (token: String) in
+            guard let self else { return }
+            guard let id = self.playbackContext.id else {
+                self.loadingContext = false
+                return
+            }
+            let path: String
+            if self.playbackContext.isPlaylist {
+                path = "/v1/playlists/\(id)/items?limit=50&offset=\(offset)"
+            } else {
+                path = "/v1/albums/\(id)/tracks?limit=50&offset=\(offset)"
+            }
+            self.authorizedGET(path: path, token: token) { data, status in
+                if self.playbackContext.isPlaylist, status == 404 {
+                    self.authorizedGET(
+                        path: "/v1/playlists/\(id)/tracks?limit=50&offset=\(offset)",
+                        token: token
+                    ) { fallback, fallbackStatus in
+                        self.finishContextPage(data: fallback, status: fallbackStatus, offset: offset)
+                    }
+                    return
+                }
+                self.finishContextPage(data: data, status: status, offset: offset)
+            }
+        }
+        if let token {
+            work(token)
+        } else {
+            refreshAccessTokenIfNeeded { token in
+                guard let token else { return }
+                work(token)
+            }
+        }
+    }
+
+    private func finishContextPage(data: Data?, status: Int, offset: Int) {
+        loadingContext = false
+        if spotifyContextUnavailable(status: status) {
+            if offset == 0 { failContext(playbackContext) }
+            return
+        }
+        guard let data else { return }
+        let page = playbackContext.isPlaylist
+            ? parseSpotifyPlaylistItemsJSON(data, offset: offset)
+            : parseSpotifyAlbumTracksJSON(data, offset: offset)
+        guard let page else { return }
+        var merged = mergeSpotifyContextPage(contextList, page: page)
+        merged.currentIndex = spotifyCurrentTrackIndex(
+            items: merged.items,
+            currentURI: playbackContext.currentURI
+        )
+        merged.unavailableNote = nil
+        contextList = merged
+        contextCache[merged.contextURI] = merged
+        DispatchQueue.main.async { self.onUpdate?() }
+    }
+
+    private func failContext(_ context: SpotifyPlaybackContext) {
+        loadingContext = false
+        contextList = SpotifyContextList(
+            contextURI: context.uri,
+            unavailableNote: spotifyContextUnavailableNote
+        )
+        DispatchQueue.main.async { self.onUpdate?() }
+    }
+
+    private func authorizedGET(
+        path: String,
+        token: String,
+        completion: @escaping (Data?, Int) -> Void
+    ) {
+        guard let url = URL(string: "https://api.spotify.com\(path)") else {
+            completion(nil, 0)
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            completion(data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        }.resume()
+    }
+
+    func seek(seconds: Double) {
+        guard connected else { return }
+        let ms = Int((max(seconds, 0) * 1000).rounded())
+        authorized(path: "/v1/me/player/seek?position_ms=\(ms)", method: "PUT") { _ in }
+    }
+
+    func setVolume(fraction: Double) {
+        guard connected else { return }
+        let pct = Int((min(max(fraction, 0), 1) * 100).rounded())
+        authorized(path: "/v1/me/player/volume?volume_percent=\(pct)", method: "PUT") { _ in }
+    }
+
+    var webAPIPlaybackReady: Bool {
+        connected && !needsReconnect
+    }
+
+    func toggleSaved() {
+        guard canSearchAndLibrary, let id = currentTrackID else { return }
+        let method = currentTrackSaved ? "DELETE" : "PUT"
+        authorized(path: "/v1/me/tracks?ids=\(id)", method: method) { [weak self] ok in
+            guard let self, ok else { return }
+            self.currentTrackSaved.toggle()
+            DispatchQueue.main.async { self.onUpdate?() }
+        }
+    }
+
+    private func refreshSaved(id: String, token: String) {
+        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/tracks/contains?ids=\(id)")!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+            guard
+                let data,
+                let flags = try? JSONSerialization.jsonObject(with: data) as? [Bool],
+                let saved = flags.first
+            else { return }
+            self?.currentTrackSaved = saved
+            DispatchQueue.main.async { self?.onUpdate?() }
+        }.resume()
+    }
+
+    private func authorized(path: String, method: String, completion: @escaping (Bool) -> Void) {
+        refreshAccessTokenIfNeeded { token in
+            guard let token, let url = URL(string: "https://api.spotify.com\(path)") else {
+                completion(false)
+                return
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            URLSession.shared.dataTask(with: request) { _, response, _ in
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                completion((200..<300).contains(code) || code == 204)
+            }.resume()
+        }
+    }
+
+    private func authorizedJSON(
+        path: String,
+        method: String,
+        body: [String: Any],
+        completion: @escaping (Bool) -> Void
+    ) {
+        refreshAccessTokenIfNeeded { token in
+            guard let token, let url = URL(string: "https://api.spotify.com\(path)") else {
+                completion(false)
+                return
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            URLSession.shared.dataTask(with: request) { _, response, _ in
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                completion((200..<300).contains(code) || code == 204)
             }.resume()
         }
     }

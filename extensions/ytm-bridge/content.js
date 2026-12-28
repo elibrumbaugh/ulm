@@ -1,0 +1,194 @@
+(() => {
+  const BRIDGE = "http://127.0.0.1:43822";
+
+  function text(node) {
+    return (node && node.textContent ? node.textContent : "").trim();
+  }
+
+  function parseClock(value) {
+    const parts = String(value || "")
+      .split(":")
+      .map((part) => Number(part.trim()))
+      .filter((part) => Number.isFinite(part));
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return null;
+  }
+
+  function playerBar() {
+    return document.querySelector("ytmusic-player-bar");
+  }
+
+  function video() {
+    return document.querySelector("video");
+  }
+
+  function readQueue() {
+    const rows = [];
+    const items = document.querySelectorAll(
+      "ytmusic-player-queue-item, ytmusic-player-queue ytmusic-responsive-list-item-renderer"
+    );
+    items.forEach((item) => {
+      const title = text(
+        item.querySelector(".song-title, .title, yt-formatted-string.title")
+      );
+      if (!title) return;
+      const artist = text(
+        item.querySelector(".byline, .secondary-flex-columns, yt-formatted-string.byline")
+      ).split("•")[0].trim();
+      const duration = parseClock(text(item.querySelector(".duration, .time-info")));
+      const videoId =
+        item.getAttribute("video-id") ||
+        item.querySelector("[video-id]")?.getAttribute("video-id") ||
+        "";
+      rows.push({ title, artist, duration, videoId });
+    });
+    return rows;
+  }
+
+  function currentQueueIndex(rows) {
+    const selected = document.querySelector(
+      "ytmusic-player-queue-item[selected], ytmusic-player-queue-item[play-button-state='playing'], ytmusic-player-queue .style-scope.ytmusic-player-queue-item[selected]"
+    );
+    if (selected) {
+      const items = Array.from(
+        document.querySelectorAll(
+          "ytmusic-player-queue-item, ytmusic-player-queue ytmusic-responsive-list-item-renderer"
+        )
+      );
+      const index = items.indexOf(selected);
+      if (index >= 0) return index;
+    }
+    const title = text(playerBar() && playerBar().querySelector(".title"));
+    return rows.findIndex((row) => row.title === title);
+  }
+
+  function playlistTitle() {
+    return (
+      text(document.querySelector("ytmusic-player-queue .title, ytmusic-player-page .content-info-wrapper .title")) ||
+      text(document.querySelector("ytmusic-player-bar .subtitle")) ||
+      ""
+    );
+  }
+
+  function readState() {
+    const bar = playerBar();
+    const media = video();
+    const title = text(bar && bar.querySelector(".title"));
+    const byline = text(bar && bar.querySelector(".byline"));
+    const bits = byline.split("•").map((part) => part.trim()).filter(Boolean);
+    const artist = bits[0] || "";
+    const album = bits[1] || "";
+    const time = text(bar && bar.querySelector(".time-info"));
+    const clocks = time.split("/").map((part) => part.trim());
+    const elapsed = media && Number.isFinite(media.currentTime)
+      ? media.currentTime
+      : parseClock(clocks[0]);
+    const duration = media && Number.isFinite(media.duration)
+      ? media.duration
+      : parseClock(clocks[1]);
+    const playing = media ? !media.paused : false;
+    const volume = media && Number.isFinite(media.volume) ? media.volume : null;
+    const like = document.querySelector(
+      "ytmusic-like-button-renderer #button-shape-like button, ytmusic-like-button-renderer button[aria-pressed]"
+    );
+    const liked = like
+      ? like.getAttribute("aria-pressed") === "true" ||
+        like.getAttribute("aria-label")?.toLowerCase().includes("undo")
+      : false;
+    const queue = readQueue();
+    return {
+      type: "state",
+      title,
+      artist,
+      album,
+      duration,
+      elapsed,
+      playing,
+      volume,
+      liked,
+      queue,
+      currentIndex: currentQueueIndex(queue),
+      playlistTitle: playlistTitle(),
+    };
+  }
+
+  function click(selector) {
+    const node = document.querySelector(selector);
+    if (node) node.click();
+  }
+
+  function applyCommand(command) {
+    if (!command || !command.action) return;
+    const media = video();
+    switch (command.action) {
+      case "playPause":
+        click("#play-pause-button, .play-pause-button, ytmusic-player-bar #play-pause-button");
+        break;
+      case "next":
+        click(".next-button, ytmusic-player-bar .next-button");
+        break;
+      case "previous":
+        click(".previous-button, ytmusic-player-bar .previous-button");
+        break;
+      case "seek":
+        if (media && Number.isFinite(command.position)) {
+          media.currentTime = Math.max(0, command.position);
+        }
+        break;
+      case "volume":
+        if (media && Number.isFinite(command.volume)) {
+          media.volume = Math.min(Math.max(command.volume, 0), 1);
+        }
+        break;
+      case "like":
+        click(
+          "ytmusic-like-button-renderer #button-shape-like button, ytmusic-like-button-renderer button"
+        );
+        break;
+      case "playQueue": {
+        const items = document.querySelectorAll(
+          "ytmusic-player-queue-item, ytmusic-player-queue ytmusic-responsive-list-item-renderer"
+        );
+        const item = items[command.index];
+        if (item) {
+          const play = item.querySelector("#play-button, .ytmusic-play-button-renderer, ytmusic-play-button-renderer") || item;
+          play.click();
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  async function postState() {
+    const state = readState();
+    if (!state.title) return;
+    try {
+      await fetch(BRIDGE + "/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state),
+      });
+    } catch (_error) {
+      // Ulm is not running, or the bridge is idle.
+    }
+  }
+
+  async function pollCommand() {
+    try {
+      const response = await fetch(BRIDGE + "/command");
+      if (response.status === 204) return;
+      if (!response.ok) return;
+      const command = await response.json();
+      applyCommand(command);
+    } catch (_error) {
+      // Bridge offline.
+    }
+  }
+
+  setInterval(postState, 500);
+  setInterval(pollCommand, 350);
+  postState();
+})();

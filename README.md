@@ -25,6 +25,7 @@ v1 Windows Win32 shell. Linux and mobile are later.
 - Headless PNG proofs of the three compact windows
 - C ABI for native shells
 - macOS AppKit shell with Main, EQ, Playlist, and Settings
+- Companion mode for Spotify and YouTube Music, including Jump-to-Track, likes, the full current playlist or album, and an optional YouTube Music browser bridge
 - Windows Win32 shell (`Ulm.exe`) with the same tower, DPI scaling, and SMTC companion mode
 
 Ulm does not bundle classic skins, third-party skins, or any commercial
@@ -128,7 +129,21 @@ Windows Win32 proof:
 - Original format: [`docs/original-skin-format.md`](docs/original-skin-format.md)
 - Default skin: [`skins/ulm-studio/skin.toml`](skins/ulm-studio/skin.toml)
 - Charcoal sibling: [`skins/ulm-studio-dark/skin.toml`](skins/ulm-studio-dark/skin.toml)
-- Classic `.wsz` files are loaded only from paths the user provides
+- ## YouTube Music Bridge
+
+Ulm can follow a `music.youtube.com` tab through a small Manifest V3 extension.
+The unpacked files live in [`extensions/ytm-bridge`](extensions/ytm-bridge) and
+are copied into `Ulm.app/Contents/Resources/extensions/ytm-bridge`.
+
+1. Open `chrome://extensions`, `arc://extensions`, `brave://extensions`, or `edge://extensions`
+2. Turn on Developer mode
+3. Choose **Load unpacked** and select the `ytm-bridge` folder
+4. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`
+
+If the extension is not installed, Ulm keeps the existing AppleScript fallback.
+Settings shows a **YouTube Music Bridge** status row.
+
+Classic `.wsz` files are loaded only from paths the user provides
 - Design skills: `compact-player-design`, `cross-platform-windowing`,
   `dieter-rams-swiftui`, `original-skin-format`, `classic-skin-format`
 

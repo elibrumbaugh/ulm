@@ -16,6 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let companion = ExternalNowPlayingMonitor()
     var appearanceObserver: NSKeyValueObservation?
     var alwaysOnTopItem: NSMenuItem?
+    var jumpWC: JumpToTrackController?
+    let hotkeys = GlobalHotkeys()
+    let menuBar = MenuBarController()
+    var ulmHidden = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -39,6 +43,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onChange = { [weak self] in
             self?.redraw()
         }
+        controller.onEqAutoHide = { [weak self] hide in
+            guard let self else { return }
+            if hide {
+                self.docking.hide(.equalizer)
+            } else {
+                self.docking.show(.equalizer)
+            }
+            self.controller.eqVisible = self.eqWC.window?.isVisible ?? false
+        }
+        jumpWC = JumpToTrackController(player: controller)
+        jumpWC?.onClose = { [weak self] in
+            self?.mainWC.window?.makeKeyAndOrderFront(nil)
+        }
+        companion.ytmBridge = controller.ytmBridge
+        controller.ytmBridge.onUpdate = { [weak self] in
+            guard let self else { return }
+            if let track = self.controller.ytmBridge.latestTrack,
+               self.controller.preferredSource != .local,
+               self.controller.preferredSource != .spotify {
+                self.controller.companion = track
+            }
+            self.controller.syncCompanionCapture()
+            self.playlistWC.chrome.needsDisplay = true
+            self.settingsModel?.reload()
+        }
+        hotkeys.onAction = { [weak self] action in
+            self?.handleHotkey(action)
+        }
+        menuBar.onPlayPause = { [weak self] in self?.controller.playPause() }
+        menuBar.onNext = { [weak self] in self?.controller.nextTrack() }
+        menuBar.onPrevious = { [weak self] in self?.controller.previousTrack() }
+        menuBar.onToggleVisible = { [weak self] in self?.toggleUlmVisible() }
+        menuBar.onAlwaysOnTop = { [weak self] in self?.controller.toggleAlwaysOnTop() }
+        menuBar.onSettings = { [weak self] in self?.openSettings() }
 
         placeWindows()
         docking.applyScaleAndShade()
@@ -53,6 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         installMenu()
         installKeys()
+        hotkeys.setEnabled(controller.globalHotkeysEnabled)
+        menuBar.setEnabled(controller.menuBarEnabled)
+        menuBar.alwaysOnTop = controller.alwaysOnTop
+        menuBar.rebuildMenu()
         nowPlaying.install(controller: controller)
         controller.companionMonitor = companion
         companion.onUpdate = { [weak self] track in
@@ -133,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsModel?.reload()
         applySettingsAppearance()
         applyWindowLevels()
+        hotkeys.setEnabled(controller.globalHotkeysEnabled)
+        menuBar.setEnabled(controller.menuBarEnabled)
         nowPlaying.publish()
         if let error = controller.lastError {
             mainWC.window?.title = error
@@ -170,6 +214,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         case "open":
             presentOpenPanel(append: false, controller: controller, restore: mainWC.window)
+        case "source":
+            controller.cycleSource()
+        case "focus":
+            controller.focusActiveSource()
+            return
+        case "like":
+            controller.toggleLike()
+            return
         default:
             break
         }
@@ -238,7 +290,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fileMenu = NSMenu(title: "File")
         fileMenu.addItem(withTitle: "Open…", action: #selector(openFiles), keyEquivalent: "o")
         fileMenu.addItem(withTitle: "Load Skin…", action: #selector(loadSkin), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Jump to Track…", action: #selector(openJump), keyEquivalent: "j")
         fileItem.submenu = fileMenu
+
+        let editItem = NSMenuItem()
+        menu.addItem(editItem)
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(editCut), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(editCopy), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(editPaste), keyEquivalent: "v")
+        let matchStyle = NSMenuItem(
+            title: "Paste and Match Style",
+            action: Selector(("pasteAndMatchStyle:")),
+            keyEquivalent: "V"
+        )
+        matchStyle.keyEquivalentModifierMask = [.command, .option]
+        editMenu.addItem(matchStyle)
+        editMenu.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
 
         let viewItem = NSMenuItem()
         menu.addItem(viewItem)
@@ -278,6 +351,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.mainMenu = menu
         NSApp.mainMenu?.items.forEach { item in
+            if item.submenu?.title == "Edit" {
+                item.submenu?.items.forEach { menuItem in
+                    if menuItem.action == #selector(editCut)
+                        || menuItem.action == #selector(editCopy)
+                        || menuItem.action == #selector(editPaste) {
+                        menuItem.target = self
+                    } else {
+                        menuItem.target = nil
+                    }
+                }
+                return
+            }
             item.submenu?.items.forEach { menuItem in
                 menuItem.target = self
                 menuItem.submenu?.items.forEach { $0.target = self }
@@ -286,12 +371,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.items.first?.target = NSApp
         appMenu.items.last?.target = NSApp
         windowMenu.items.last?.target = nil
+        editMenu.items.forEach { menuItem in
+            if menuItem.action == #selector(editCut)
+                || menuItem.action == #selector(editCopy)
+                || menuItem.action == #selector(editPaste) {
+                menuItem.target = self
+            } else {
+                menuItem.target = nil
+            }
+        }
+    }
+
+    @objc func editCut() { sendEditAction(#selector(NSText.cut(_:))) }
+    @objc func editCopy() { sendEditAction(#selector(NSText.copy(_:))) }
+    @objc func editPaste() { sendEditAction(#selector(NSText.paste(_:))) }
+
+    private func sendEditAction(_ action: Selector) {
+        if let settingsWindow, settingsWindow.isVisible {
+            settingsWindow.makeKeyAndOrderFront(nil)
+        } else if let jump = jumpWC?.window, jump.isVisible {
+            jump.makeKeyAndOrderFront(nil)
+        }
+        NSApp.sendAction(action, to: nil, from: nil)
     }
 
     private func installKeys() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
-            if event.modifierFlags.contains(.command) {
+            let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            let commandHeld = event.modifierFlags.contains(.command)
+            let textFocused = self.textInputIsFocused()
+            // ⌘J is owned by File › Jump to Track so the monitor does not toggle twice.
+            if chars == "j", !commandHeld, !textFocused {
+                self.openJump()
+                return nil
+            }
+            if !shouldHandlePlaybackShortcut(commandHeld: commandHeld, textInputFocused: textFocused) {
                 return event
             }
             if self.playlistWC.window?.firstResponder is PlaylistView,
@@ -300,6 +415,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return self.handleKey(event) ? nil : event
         }
+    }
+
+    private func textInputIsFocused() -> Bool {
+        guard let window = NSApp.keyWindow else { return false }
+        return keyWindowOwnsTextInput(
+            windowIsKey: window.isKeyWindow,
+            windowIsVisible: window.isVisible,
+            responderIsText: isTextInputResponder(window.firstResponder)
+        )
+    }
+
+    private func isTextInputResponder(_ responder: NSResponder?) -> Bool {
+        if responder is NSTextView || responder is NSTextField {
+            return true
+        }
+        if let view = responder as? NSView, view is NSText {
+            return true
+        }
+        return false
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -354,6 +488,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.engine.shuffle.toggle()
         case "r":
             _ = controller.engine.cycleRepeat()
+        case "l":
+            controller.toggleLike()
+            return true
         default:
             return false
         }
@@ -387,7 +524,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         eqWC.window?.level = level
         playlistWC.window?.level = level
         settingsWindow?.level = level
+        jumpWC?.window?.level = controller.alwaysOnTop ? .floating : .modalPanel
         alwaysOnTopItem?.state = controller.alwaysOnTop ? .on : .off
+        menuBar.alwaysOnTop = controller.alwaysOnTop
+        menuBar.rebuildMenu()
+    }
+
+    @objc func openJump() {
+        jumpWC?.toggle(relativeTo: mainWC.window)
+    }
+
+    private func handleHotkey(_ action: GlobalHotkeys.Action) {
+        switch action {
+        case .playPause:
+            controller.playPause()
+        case .next:
+            controller.nextTrack()
+        case .previous:
+            controller.previousTrack()
+        case .toggleVisible:
+            toggleUlmVisible()
+        case .jump:
+            openJump()
+        }
+    }
+
+    private func toggleUlmVisible() {
+        ulmHidden.toggle()
+        if ulmHidden {
+            mainWC.window?.orderOut(nil)
+            eqWC.window?.orderOut(nil)
+            playlistWC.window?.orderOut(nil)
+            jumpWC?.closeJump()
+        } else {
+            mainWC.window?.makeKeyAndOrderFront(nil)
+            if controller.eqVisible { eqWC.window?.orderFront(nil) }
+            if controller.playlistVisible { playlistWC.window?.orderFront(nil) }
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     @objc func useBone() {

@@ -1,6 +1,6 @@
 [package]
 name = "ulm-dsp"
-description = "10-band equalizer, spectrum, and oscilloscope analysis for Ulm"
+description = "10-band equalizer, spectrum, oscilloscope, and VU analysis for Ulm"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
