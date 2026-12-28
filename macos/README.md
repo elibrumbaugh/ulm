@@ -20,6 +20,10 @@ macos/scripts/build-app.sh
 open macos/dist/Ulm.app
 ```
 
+`build-app.sh` reuses the committed `macos/Resources/Ulm.icns`. Pass
+`--regenerate-icon` only when you need to rebuild the icon from
+`UlmIcon-1024.png`. The script ad-hoc signs `Ulm.app` for local runs.
+
 ```bash
 cargo build -p ulm-ffi
 swift test --package-path macos

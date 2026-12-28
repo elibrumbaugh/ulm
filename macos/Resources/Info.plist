@@ -32,5 +32,13 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Ulm reads Now Playing from Spotify and YouTube Music when local playback is idle, and only if those apps are already running.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Ulm opens audio files, playlists, and skins you choose from the Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Ulm opens audio files, playlists, and skins you choose from Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Ulm opens audio files, playlists, and skins you choose from Downloads.</string>
+	<key>NSMusicFolderUsageDescription</key>
+	<string>Ulm opens audio files and playlists you choose from Music.</string>
 </dict>
 </plist>

@@ -16,7 +16,27 @@ class CompactChromeView: NSView {
         wantsLayer = true
         layer?.magnificationFilter = .nearest
         layer?.minificationFilter = .nearest
+        syncBackingScale()
         registerForDraggedTypes([.fileURL])
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        syncBackingScale()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        syncBackingScale()
+    }
+
+    /// Keep the backing store aligned with the screen. Integer 1× / 2× zoom is
+    /// applied in points; Retina sharpness comes from the window backing scale.
+    private func syncBackingScale() {
+        let backing = window?.backingScaleFactor
+            ?? NSScreen.main?.backingScaleFactor
+            ?? 1
+        layer?.contentsScale = backing
     }
 
     @available(*, unavailable)
