@@ -26,6 +26,6 @@ if ($icoBytes.Length -lt 6 -or $icoBytes[0] -ne 0 -or $icoBytes[1] -ne 0 -or $ic
     throw "Ulm.ico is not an icon file"
 }
 $count = [BitConverter]::ToUInt16($icoBytes, 4)
-if ($count -ne 7) { throw "Ulm.ico should contain 7 images, found $count" }
+if ($count -ne 6) { throw "Ulm.ico should contain 6 images, found $count" }
 
 Write-Host ("Ulm.exe {0} bytes; Ulm.ico has {1} images; ulm-ffi tests passed" -f $exeBytes.Length, $count)
