@@ -38,13 +38,13 @@ pub fn run() -> i32 {
 #[cfg(test)]
 mod icon_file {
     #[test]
-    fn ulm_ico_contains_the_seven_sizes() {
+    fn ulm_ico_contains_the_six_sizes() {
         let bytes = include_bytes!("../resources/Ulm.ico");
         assert_eq!(&bytes[..4], &[0, 0, 1, 0]);
         let count = u16::from_le_bytes([bytes[4], bytes[5]]);
-        assert_eq!(count, 7);
-        let mut seen = [false; 7];
-        let expected = [16u8, 24, 32, 48, 64, 128, 0];
+        assert_eq!(count, 6);
+        let mut seen = [false; 6];
+        let expected = [16u8, 24, 32, 48, 64, 0];
         for index in 0..count as usize {
             let entry = 6 + index * 16;
             let width = bytes[entry];

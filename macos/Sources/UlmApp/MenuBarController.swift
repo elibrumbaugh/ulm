@@ -67,28 +67,26 @@ final class MenuBarController: NSObject {
     @objc private func toggleAlwaysOnTop() { onAlwaysOnTop?() }
     @objc private func openSettings() { onSettings?() }
 
-    /// Monochrome Ulm mark: a short grille and a play triangle.
+    /// Monochrome Ulm mark: a top-right dot and a small speaker grille.
     static func templateIcon() -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect.insetBy(dx: 1.5, dy: 2.5), xRadius: 2, yRadius: 2).stroke()
             NSColor.black.setStroke()
-            let frame = NSBezierPath(roundedRect: rect.insetBy(dx: 1.5, dy: 2.5), xRadius: 2, yRadius: 2)
+            NSColor.black.setFill()
+            let frame = NSBezierPath(
+                roundedRect: rect.insetBy(dx: 1.5, dy: 1.5),
+                xRadius: 3.4,
+                yRadius: 3.4
+            )
             frame.lineWidth = 1
             frame.stroke()
+            NSBezierPath(ovalIn: NSRect(x: 11.7, y: 11.6, width: 2.8, height: 2.8)).fill()
             for row in 0..<3 {
-                for col in 0..<3 {
-                    let x = 4.0 + CGFloat(col) * 2.2
-                    let y = 11.2 - CGFloat(row) * 2.2
-                    NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 1.1, height: 1.1)).fill()
+                for col in 0..<4 {
+                    let x = 3.7 + CGFloat(col) * 2.35
+                    let y = 3.8 + CGFloat(row) * 2.15
+                    NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 1.25, height: 1.25)).fill()
                 }
             }
-            let play = NSBezierPath()
-            play.move(to: NSPoint(x: 11.2, y: 6.2))
-            play.line(to: NSPoint(x: 14.6, y: 9.0))
-            play.line(to: NSPoint(x: 11.2, y: 11.8))
-            play.close()
-            play.fill()
             return true
         }
         image.isTemplate = true

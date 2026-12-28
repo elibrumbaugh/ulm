@@ -120,6 +120,8 @@ macOS AppKit proofs:
 - [`docs/renders/macos/hero-pair-2x.png`](docs/renders/macos/hero-pair-2x.png)
 - [`docs/renders/macos/icon-preview.png`](docs/renders/macos/icon-preview.png)
 
+The app icon masters and generator live in [`design/icon/`](design/icon/).
+
 Windows Win32 proof:
 
 - [`docs/renders/windows/ulm-windows-preview.png`](docs/renders/windows/ulm-windows-preview.png)

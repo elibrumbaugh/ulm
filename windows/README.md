@@ -46,10 +46,13 @@ cargo build -p ulm-windows --target x86_64-pc-windows-gnu
 
 That produces `target/x86_64-pc-windows-gnu/debug/Ulm.exe`. Layout, snapping, companion selection, and the Ulm Studio renderer are covered by `cargo test -p ulm-windows` on any host. The Win32 window loop itself runs only on Windows.
 
-Regenerate the icon after changing `macos/Resources/UlmIcon-1024.png`:
+Regenerate the icon after changing `macos/Resources/UlmIcon-1024.png` or
+`design/icon/ulm-icon-small-1024.png`:
 
 ```bash
 python3 windows/scripts/generate-ico.py
 ```
 
-The script needs Pillow. `windows/resources/Ulm.ico` is what the resource compiler embeds.
+The script needs Pillow. It writes 16, 24, 32, 48, 64, and 256 px images,
+using the heavier small cut at 16 and 24. `windows/resources/Ulm.ico` is
+what the resource compiler embeds.
