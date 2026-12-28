@@ -20,3 +20,12 @@ public func shouldHandleJumpShortcut(
     if textInputFocused && !commandHeld { return false }
     return commandHeld || !textInputFocused
 }
+
+/// Only the key, visible window can own typing. A closed Settings field must not swallow `J`.
+public func keyWindowOwnsTextInput(
+    windowIsKey: Bool,
+    windowIsVisible: Bool,
+    responderIsText: Bool
+) -> Bool {
+    windowIsKey && windowIsVisible && responderIsText
+}

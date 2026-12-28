@@ -352,10 +352,43 @@ final class MainPlayerView: CompactChromeView {
         StudioType.drawCentered(
             controller.sourcePillLabel,
             in: rect,
-            color: p.muted,
+            color: hovered == "source" ? p.ink : p.muted,
             size: S(6),
             weight: .medium
         )
+    }
+
+    private func showSourceMenu() {
+        let menu = NSMenu()
+        let local = NSMenuItem(title: "LOCAL", action: #selector(pickSource(_:)), keyEquivalent: "")
+        local.target = self
+        local.representedObject = PreferredCompanionSource.local.rawValue
+        local.state = controller.sourcePillLabel == "LOCAL" ? .on : .off
+        menu.addItem(local)
+        if controller.companionMonitor?.spotifyAvailable == true || controller.companion?.source == .spotify {
+            let spotify = NSMenuItem(title: "SPOTIFY", action: #selector(pickSource(_:)), keyEquivalent: "")
+            spotify.target = self
+            spotify.representedObject = PreferredCompanionSource.spotify.rawValue
+            spotify.state = controller.sourcePillLabel == "SPOTIFY" ? .on : .off
+            menu.addItem(spotify)
+        }
+        if controller.companionMonitor?.youtubeAvailable == true || controller.companion?.source == .youtubeMusic || controller.ytmBridge.connected {
+            let ytm = NSMenuItem(title: "YTM", action: #selector(pickSource(_:)), keyEquivalent: "")
+            ytm.target = self
+            ytm.representedObject = PreferredCompanionSource.youtubeMusic.rawValue
+            ytm.state = controller.sourcePillLabel == "YTM" ? .on : .off
+            menu.addItem(ytm)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: S(40), y: S(14)), in: self)
+    }
+
+    @objc private func pickSource(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let source = PreferredCompanionSource(rawValue: raw) else { return }
+        controller.preferredSource = source
+        UserDefaults.standard.set(source.rawValue, forKey: "ulm.preferredSource")
+        controller.companionMonitor?.preferred = source
+        controller.refresh()
     }
 
     private func drawLikeButton() {
@@ -367,26 +400,29 @@ final class MainPlayerView: CompactChromeView {
         color.setStroke()
         color.setFill()
         let path = NSBezierPath()
-        path.move(to: NSPoint(x: rect.midX, y: rect.maxY - S(1.5)))
+        // Compact chrome is flipped: minY is the top of the well.
+        let top = rect.minY + S(2.2)
+        let bottom = rect.maxY - S(1.2)
+        path.move(to: NSPoint(x: rect.midX, y: bottom))
         path.curve(
-            to: NSPoint(x: rect.minX + S(1.5), y: rect.midY),
-            controlPoint1: NSPoint(x: rect.midX - S(1), y: rect.maxY - S(4)),
-            controlPoint2: NSPoint(x: rect.minX + S(1.5), y: rect.midY + S(2))
+            to: NSPoint(x: rect.minX + S(1.4), y: rect.midY + S(0.4)),
+            controlPoint1: NSPoint(x: rect.midX - S(3.4), y: bottom - S(2.2)),
+            controlPoint2: NSPoint(x: rect.minX + S(1.4), y: rect.midY + S(2.6))
         )
         path.curve(
-            to: NSPoint(x: rect.midX, y: rect.minY + S(1.5)),
-            controlPoint1: NSPoint(x: rect.minX + S(1.5), y: rect.minY + S(3)),
-            controlPoint2: NSPoint(x: rect.midX - S(3), y: rect.minY + S(1.5))
+            to: NSPoint(x: rect.midX, y: top + S(1.6)),
+            controlPoint1: NSPoint(x: rect.minX + S(1.4), y: top + S(0.2)),
+            controlPoint2: NSPoint(x: rect.midX - S(2.6), y: top)
         )
         path.curve(
-            to: NSPoint(x: rect.maxX - S(1.5), y: rect.midY),
-            controlPoint1: NSPoint(x: rect.midX + S(3), y: rect.minY + S(1.5)),
-            controlPoint2: NSPoint(x: rect.maxX - S(1.5), y: rect.minY + S(3))
+            to: NSPoint(x: rect.maxX - S(1.4), y: rect.midY + S(0.4)),
+            controlPoint1: NSPoint(x: rect.midX + S(2.6), y: top),
+            controlPoint2: NSPoint(x: rect.maxX - S(1.4), y: top + S(0.2))
         )
         path.curve(
-            to: NSPoint(x: rect.midX, y: rect.maxY - S(1.5)),
-            controlPoint1: NSPoint(x: rect.maxX - S(1.5), y: rect.midY + S(2)),
-            controlPoint2: NSPoint(x: rect.midX + S(1), y: rect.maxY - S(4))
+            to: NSPoint(x: rect.midX, y: bottom),
+            controlPoint1: NSPoint(x: rect.maxX - S(1.4), y: rect.midY + S(2.6)),
+            controlPoint2: NSPoint(x: rect.midX + S(3.4), y: bottom - S(2.2))
         )
         path.lineWidth = max(1, S(1))
         if liked {
@@ -662,7 +698,7 @@ final class MainPlayerView: CompactChromeView {
             if titleHit(pt, x: studio ? 241 : 236, width: studio ? 12 : 16) { onAction?("shade"); return }
             if titleHit(pt, x: studio ? 255 : 254, width: studio ? 12 : 16) { onAction?("close"); return }
             if studio, hit(pt, NSRect(x: 40, y: 2.5, width: 48, height: 9)) {
-                onAction?("source")
+                showSourceMenu()
                 return
             }
             if studio, controller.mainShaded, pt.x >= 92, pt.x <= 220 {

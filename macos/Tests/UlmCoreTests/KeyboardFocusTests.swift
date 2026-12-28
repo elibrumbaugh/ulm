@@ -15,4 +15,11 @@ final class KeyboardFocusTests: XCTestCase {
         XCTAssertTrue(shouldHandleJumpShortcut(characters: "j", commandHeld: true, textInputFocused: true))
         XCTAssertFalse(shouldHandleJumpShortcut(characters: "l", commandHeld: false, textInputFocused: false))
     }
+
+    func testOnlyKeyVisibleWindowOwnsTextInput() {
+        XCTAssertTrue(keyWindowOwnsTextInput(windowIsKey: true, windowIsVisible: true, responderIsText: true))
+        XCTAssertFalse(keyWindowOwnsTextInput(windowIsKey: false, windowIsVisible: true, responderIsText: true))
+        XCTAssertFalse(keyWindowOwnsTextInput(windowIsKey: true, windowIsVisible: false, responderIsText: true))
+        XCTAssertFalse(keyWindowOwnsTextInput(windowIsKey: true, windowIsVisible: true, responderIsText: false))
+    }
 }

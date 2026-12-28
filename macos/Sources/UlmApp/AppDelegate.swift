@@ -53,6 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.controller.eqVisible = self.eqWC.window?.isVisible ?? false
         }
         jumpWC = JumpToTrackController(player: controller)
+        jumpWC?.onClose = { [weak self] in
+            self?.mainWC.window?.makeKeyAndOrderFront(nil)
+        }
         companion.ytmBridge = controller.ytmBridge
         controller.ytmBridge.onUpdate = { [weak self] in
             guard let self else { return }
@@ -415,12 +418,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func textInputIsFocused() -> Bool {
-        for window in NSApp.windows {
-            if isTextInputResponder(window.firstResponder) {
-                return true
-            }
-        }
-        return false
+        guard let window = NSApp.keyWindow else { return false }
+        return keyWindowOwnsTextInput(
+            windowIsKey: window.isKeyWindow,
+            windowIsVisible: window.isVisible,
+            responderIsText: isTextInputResponder(window.firstResponder)
+        )
     }
 
     private func isTextInputResponder(_ responder: NSResponder?) -> Bool {

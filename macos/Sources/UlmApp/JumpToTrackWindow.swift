@@ -50,6 +50,7 @@ final class JumpToTrackController: NSWindowController, NSTextFieldDelegate {
         chrome.hits = hits
         chrome.selected = 0
         chrome.spotifyMode = player.jumpUsesSpotify
+        chrome.applyFieldChrome()
         chrome.needsDisplay = true
         if let anchor {
             var frame = window?.frame ?? .zero
@@ -61,12 +62,16 @@ final class JumpToTrackController: NSWindowController, NSTextFieldDelegate {
         }
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(chrome.field)
+        chrome.applyFieldChrome()
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func closeJump() {
         window?.orderOut(nil)
+        onClose?()
     }
+
+    var onClose: (() -> Void)?
 
     func controlTextDidChange(_ obj: Notification) {
         let query = chrome.field.stringValue
@@ -176,6 +181,27 @@ final class JumpToTrackView: NSView, NSTextFieldDelegate {
         field.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         field.placeholderString = "Jump to track"
         addSubview(field)
+        applyFieldChrome()
+    }
+
+    func applyFieldChrome() {
+        let ink = player.palette.ink
+        field.textColor = ink
+        field.backgroundColor = .clear
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.textColor = ink
+            editor.insertionPointColor = ink
+            editor.backgroundColor = .clear
+            editor.drawsBackground = false
+        }
+        let placeholder = NSAttributedString(
+            string: "Jump to track",
+            attributes: [
+                .foregroundColor: player.palette.muted,
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            ]
+        )
+        field.placeholderAttributedString = placeholder
     }
 
     @available(*, unavailable)
@@ -187,8 +213,7 @@ final class JumpToTrackView: NSView, NSTextFieldDelegate {
         super.layout()
         let scale = CGFloat(player.scale.factor)
         field.frame = NSRect(x: 12 * scale, y: 22 * scale, width: bounds.width - 24 * scale, height: 18 * scale)
-        field.textColor = player.palette.ink
-        field.backgroundColor = .clear
+        applyFieldChrome()
     }
 
     override func draw(_ dirtyRect: NSRect) {
