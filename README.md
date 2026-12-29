@@ -70,6 +70,8 @@ macOS proofs:
 - [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
 - [`docs/renders/macos/companion-spotify-2x.png`](docs/renders/macos/companion-spotify-2x.png)
 - [`docs/renders/macos/dmg-preview.png`](docs/renders/macos/dmg-preview.png)
+- [`docs/renders/macos/dmg-folder-icon.png`](docs/renders/macos/dmg-folder-icon.png)
+- [`docs/renders/macos/dmg-pair-64-128.png`](docs/renders/macos/dmg-pair-64-128.png)
 
 ## Architecture
 

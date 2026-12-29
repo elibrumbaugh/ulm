@@ -2,8 +2,8 @@
 """Draw the Ulm DMG background and a composed window preview.
 
 The installer window is 660×400 pt. Finder places Ulm.app on the left and an
-Applications alias on the right. The field is plain bone with a quiet
-centered caption.
+Applications alias on the right. The field is a recessed warm bone, one step
+darker than the icon faces, with a quiet centered caption.
 
 Outputs:
   design/dmg/background.png       660×400
@@ -30,10 +30,13 @@ LEFT_CX = 180
 RIGHT_CX = 480
 ICON_CY = 168
 
-BONE = (235, 225, 217)
+FIELD = (222, 212, 202)
 INK = (56, 52, 49)
-CAPTION = (120, 112, 106)
+# Tertiary ink with WCAG contrast above 4.5:1 on FIELD.
+CAPTION = (88, 82, 76)
 SS = 4
+LABEL_GAP = 8
+CAPTION_GAP = 16
 
 FONT_CANDIDATES = [
     "/System/Library/Fonts/SFNS.ttf",
@@ -59,17 +62,24 @@ def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 def draw_background(scale: int) -> Image.Image:
     """Paint the installer field at `scale` pixels per point."""
     w, h = WINDOW_W * scale * SS, WINDOW_H * scale * SS
-    img = Image.new("RGB", (w, h), BONE)
+    img = Image.new("RGB", (w, h), FIELD)
     draw = ImageDraw.Draw(img)
     px = scale * SS
+
+    label_font = load_font(int(round(12 * px)))
+    label_bbox = draw.textbbox((0, 0), "Applications", font=label_font)
+    label_h = (label_bbox[3] - label_bbox[1]) / px
+    label_bottom = ICON_CY + ICON_SIZE / 2 + LABEL_GAP + label_h
+    caption_top = label_bottom + CAPTION_GAP
+    # Keep the caption on the 8 pt grid.
+    caption_top = 8 * round(caption_top / 8)
 
     caption = "Drag to Applications"
     font = load_font(int(round(11 * px)))
     bbox = draw.textbbox((0, 0), caption, font=font)
     tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
     tx = (w - tw) / 2 - bbox[0]
-    ty = 300 * px - th / 2 - bbox[1]
+    ty = caption_top * px - bbox[1]
     draw.text((tx, ty), caption, fill=CAPTION, font=font)
 
     out_w, out_h = WINDOW_W * scale, WINDOW_H * scale
