@@ -1,6 +1,6 @@
 # macOS shell
 
-v1 AppKit shell for Ulm. SwiftUI is used only for Settings.
+v1 AppKit shell for Ulm. This is the primary app. SwiftUI is used only for Settings.
 
 The shell:
 

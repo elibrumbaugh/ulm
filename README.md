@@ -1,47 +1,88 @@
 # Ulm
 
-Ulm is an original, open-source, cross-platform local music player. It takes
-the compact-player idea seriously: a small main window, a 10-band equalizer,
-a playlist editor, visualizers, skins, keyboard-first control, a tiny
-footprint, and instant startup.
-
-The name refers to the Ulm School of Design. The default skin, **Ulm Studio**,
-is an original Rams-minded layout: bone faceplate, charcoal instruments,
-vermilion reserved for Play. **Ulm Studio (Charcoal)** is the dark sibling.
-
 ![Ulm Studio Bone and Charcoal towers](docs/renders/macos/hero-pair-2x.png)
 
-This repository is the shared Rust core, the v1 macOS AppKit shell, and the
-v1 Windows Win32 shell. Linux and mobile are later.
+[![CI](https://github.com/elibrumbaugh/ulm/actions/workflows/ci.yml/badge.svg)](https://github.com/elibrumbaugh/ulm/actions/workflows/ci.yml)
 
-## What works today
+Ulm is a compact local music player with a 275×116 main window, a 10-band equalizer, a playlist, and skins.
 
-- Decode MP3, FLAC, AAC/M4A, Ogg Vorbis, and WAV
-- Headless playback with the EQ on, plus spectrum printing
-- 10-band EQ with preamp and factory presets
-- m3u / m3u8 / pls playlists, shuffle, and repeat
-- Classic `.wsz` parsing from files **you** supply
-- Original `ulm-skin` format and the Ulm Studio default skin
-- Headless PNG proofs of the three compact windows
-- C ABI for native shells
-- macOS AppKit shell with Main, EQ, Playlist, and Settings
-- Companion mode for Spotify and YouTube Music, including Jump-to-Track, likes, the full current playlist or album, and an optional YouTube Music browser bridge
-- Windows Win32 shell (`Ulm.exe`) with the same tower, DPI scaling, and SMTC companion mode
+## What it is
 
-Ulm does not bundle classic skins, third-party skins, or any commercial
-player artwork.
+Ulm plays files on disk. The main window, equalizer, and playlist share one width so they stack into a single tower. The default look is original. Classic `.wsz` skins load only from files you already have.
+
+The name comes from the Ulm School of Design. The macOS AppKit shell is the primary app. A Windows Win32 shell exists and is experimental. Linux and mobile shells are not in this release.
+
+Ulm also has a companion mode. When local playback is idle, the same chrome can follow Spotify or YouTube Music that is already running.
+
+## Features
+
+### Main window
+
+The main window is 275×116 at 1×. Time, spectrum, title, and format sit in one charcoal aperture. Seek, transport, volume, EQ, playlist, shuffle, and repeat sit on a recessed key deck. Play is the only vermilion control.
+
+Ulm decodes MP3, FLAC, AAC/M4A, Ogg Vorbis, and WAV. Playback supports ReplayGain, gapless hand-off, and seek. Shade collapses a window to its title strip. Windows snap and dock, including to the screen edge.
+
+### Equalizer
+
+The equalizer is a 10-band graphic EQ with preamp. Factory presets are Flat, Rock, Pop, Jazz, Classical, Bass, Treble, Vocal, Electronic, and Acoustic. The curve uses a 0 dB hairline and a vermilion preamp notch.
+
+### Playlist
+
+The playlist reads and writes m3u, m3u8, and pls. It supports shuffle, repeat, add, remove, and clear. The playing row carries a 2 pt vermilion index. Jump-to-Track (`J` or `⌘J`) finds a row by title.
+
+### Visualizer
+
+Click the visualizer well to cycle spectrum, oscilloscope, and VU. On macOS 14.2 and later, companion mode can tap Spotify or browser audio so the same well follows the external player.
+
+### Skins
+
+Ulm Studio Bone is the default skin. Ulm Studio Charcoal is the dark sibling. Auto follows the system appearance. You can also load an original `ulm-skin` directory or `.ulmskin` archive, or a classic `.wsz` file you supply.
+
+The repository does not bundle classic skins, third-party skins, or commercial player artwork. The original format is documented in [`docs/original-skin-format.md`](docs/original-skin-format.md).
+
+### Keyboard-first control
+
+Every transport action has a key. Pointer support is additive. The shortcut list is in [Keyboard shortcuts](#keyboard-shortcuts).
+
+### Spotify and YouTube Music companion mode
+
+When local playback is stopped and “Follow Spotify & YouTube Music when idle” is on, Ulm mirrors Now Playing from apps that are already open. It does not launch those apps. Local playback takes the readout back immediately.
+
+With your own Spotify Client ID, companion mode can show Up Next, the current playlist or album, Jump-to-Track search, and like/save. YouTube Music can use a small browser extension, with an AppleScript fallback if the extension is not installed. See [Spotify setup](#spotify-setup) and [YouTube Music bridge](#youtube-music-bridge).
+
+## Design
+
+Ulm takes its name and its measure from the Ulm School of Design: a small instrument, clear hierarchy, and no decoration that does not carry information. The compact chrome follows Dieter Rams-era Braun practice. Quiet surfaces stay quiet. One accent marks the active transport state. Numerals are tabular. Hairlines sit on the integer pixel grid.
+
+Ulm Studio is two machined zones. A full-width charcoal aperture holds time, spectrum, title, and format. A recessed bone key deck holds seek, transport, volume, and toggles. Charcoal inverts the same structure: a dark chassis, a deeper aperture, and the same vermilion Play key.
+
+![Ulm app icon at Dock sizes on light and dark backgrounds](docs/renders/macos/icon-preview.png)
+
+The app icon is a flat bone squircle, a vermilion dot in the top-right, and a 7×5 speaker grille. The 16 px cut uses a heavier, simpler grille so the mark still reads in the Dock and on Windows. Masters and the generator live in [`design/icon/`](design/icon/).
+
+macOS proofs:
+
+- [`docs/renders/macos/tower-bone-2x.png`](docs/renders/macos/tower-bone-2x.png)
+- [`docs/renders/macos/tower-charcoal-2x.png`](docs/renders/macos/tower-charcoal-2x.png)
+- [`docs/renders/macos/main-2x.png`](docs/renders/macos/main-2x.png)
+- [`docs/renders/macos/eq-2x.png`](docs/renders/macos/eq-2x.png)
+- [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
+- [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
+- [`docs/renders/macos/companion-spotify-2x.png`](docs/renders/macos/companion-spotify-2x.png)
 
 ## Architecture
+
+A shared Rust core owns decode, EQ, playlists, and skins. Native shells own windows, input, and DPI. The shells talk to the core through a C ABI.
 
 ```mermaid
 flowchart LR
   subgraph shells["Native shells"]
     mac["macOS AppKit"]
-    win["Windows Win32"]
+    win["Windows Win32 experimental"]
   end
-  ffi["ulm-ffi\nC ABI"]
-  audio["ulm-audio\nSymphonia + cpal"]
-  dsp["ulm-dsp\nEQ + analysis"]
+  ffi["ulm-ffi C ABI"]
+  audio["ulm-audio"]
+  dsp["ulm-dsp"]
   playlist["ulm-playlist"]
   skin["ulm-skin"]
   cli["ulm-cli"]
@@ -64,91 +105,111 @@ flowchart LR
 | `ulm-ffi` | C ABI and generated header |
 | `ulm-cli` | `ulm play`, `ulm render`, `ulm tone` |
 
-## Build
+The macOS shell is AppKit. SwiftUI is used only for Settings. The Windows shell is a native `Ulm.exe` with no Electron, WebView2, or .NET runtime. Details: [`macos/README.md`](macos/README.md), [`windows/README.md`](windows/README.md).
+
+## How this was built
+
+I set the product direction, the design, and the quality bar. I directed AI coding agents that wrote the code. Each change landed through a reviewed pull request.
+
+## Install and build
+
+### macOS
+
+You need macOS 14 or later, the Xcode command line tools, and a current stable Rust toolchain.
 
 ```bash
-# Linux needs ALSA headers to compile cpal. Runtime without a device is fine.
-sudo apt-get install -y libasound2-dev pkg-config
+git clone https://github.com/elibrumbaugh/ulm.git
+cd ulm
+macos/scripts/build-app.sh
+open macos/dist/Ulm.app
+```
 
+`build-app.sh` builds `ulm-ffi`, compiles the Swift package, copies the Ulm Studio skins and the YouTube Music bridge into the app bundle, and ad-hoc signs `Ulm.app` for local runs.
+
+Tests and proofs:
+
+```bash
+cargo test --workspace
+cargo build -p ulm-ffi && swift test --package-path macos
+macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
+```
+
+### Windows (experimental)
+
+The Win32 shell is experimental. Layout, snapping, and skin rendering are tested in CI. Treat day-to-day playback on Windows as unfinished.
+
+On Windows:
+
+```powershell
+windows\scripts\build-windows.ps1
+.\target\release\Ulm.exe
+```
+
+See [`windows/README.md`](windows/README.md) for DPI, companion mode, and cross-compile notes.
+
+### Command line and Linux
+
+The core and CLI build on Linux. Install ALSA headers so cpal can link. Playback falls back to a silent sink when no device is present. Headless mode never opens an audio device.
+
+```bash
+sudo apt-get install -y libasound2-dev pkg-config
 cargo test --workspace
 cargo run -p ulm-cli -- tone /tmp/ulm-tone.wav
 cargo run -p ulm-cli -- play /tmp/ulm-tone.wav --headless --preset Rock
 cargo run -p ulm-cli -- render --skin skins/ulm-studio --out docs/renders
-
-# macOS shell
-macos/scripts/build-app.sh
-open macos/dist/Ulm.app
-
-# Refresh AppKit proofs, including the stacked towers
-macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
-
-# Windows shell
-windows/scripts/build-windows.ps1
-./target/release/Ulm.exe
-
-# Windows tower proof (also runs on Linux)
-cargo run -p ulm-windows -- --snapshot docs/renders/windows
 ```
 
-Headless mode never opens an audio device. Device output uses cpal 0.15 and
-falls back to a silent sink when no device is present.
+## Spotify setup
 
-## Renders
+Companion Now Playing works from the local Spotify app without a login. Queue, search, likes, and the current playlist or album need a Spotify Developer app that you register.
 
-Proofs of Ulm Studio at classic compact size:
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
+2. Add this redirect URI exactly: `http://127.0.0.1:43821/callback`
+3. Copy the Client ID. Ulm does not ship a Client ID or a client secret. Login uses PKCE.
+4. In Ulm, open Settings, paste the Client ID under Spotify Queue, and choose Connect Spotify.
 
-- [`docs/renders/main-1x.png`](docs/renders/main-1x.png)
-- [`docs/renders/main-2x.png`](docs/renders/main-2x.png)
-- [`docs/renders/eq-1x.png`](docs/renders/eq-1x.png)
-- [`docs/renders/eq-2x.png`](docs/renders/eq-2x.png)
-- [`docs/renders/playlist-1x.png`](docs/renders/playlist-1x.png)
-- [`docs/renders/playlist-2x.png`](docs/renders/playlist-2x.png)
+Ulm asks for playback state, playback control, library read and modify, and private and collaborative playlist read. Tokens stay in the macOS Keychain.
 
-macOS AppKit proofs:
+## YouTube Music bridge
 
-- [`docs/renders/macos/main.png`](docs/renders/macos/main.png)
-- [`docs/renders/macos/main-2x.png`](docs/renders/macos/main-2x.png)
-- [`docs/renders/macos/main-shade.png`](docs/renders/macos/main-shade.png)
-- [`docs/renders/macos/main-shade-2x.png`](docs/renders/macos/main-shade-2x.png)
-- [`docs/renders/macos/eq.png`](docs/renders/macos/eq.png)
-- [`docs/renders/macos/eq-2x.png`](docs/renders/macos/eq-2x.png)
-- [`docs/renders/macos/playlist.png`](docs/renders/macos/playlist.png)
-- [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
-- [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
-- [`docs/renders/macos/tower-bone-2x.png`](docs/renders/macos/tower-bone-2x.png)
-- [`docs/renders/macos/tower-charcoal-2x.png`](docs/renders/macos/tower-charcoal-2x.png)
-- [`docs/renders/macos/hero-pair-2x.png`](docs/renders/macos/hero-pair-2x.png)
-- [`docs/renders/macos/icon-preview.png`](docs/renders/macos/icon-preview.png)
+Ulm can follow a `music.youtube.com` tab through a Manifest V3 extension. The unpacked files live in [`extensions/ytm-bridge`](extensions/ytm-bridge) and are copied into `Ulm.app/Contents/Resources/extensions/ytm-bridge`.
 
-The app icon masters and generator live in [`design/icon/`](design/icon/).
+1. Open `chrome://extensions`, `arc://extensions`, `brave://extensions`, or `edge://extensions`.
+2. Turn on Developer mode.
+3. Choose **Load unpacked** and select the `ytm-bridge` folder.
+4. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`.
 
-Windows Win32 proof:
+If the extension is not installed, Ulm keeps the AppleScript fallback. Settings shows a YouTube Music Bridge status row.
 
-- [`docs/renders/windows/ulm-windows-preview.png`](docs/renders/windows/ulm-windows-preview.png)
+## Keyboard shortcuts
 
-## Skins
+These apply to the macOS shell. The Windows shell uses the same transport keys; window and file chords are listed in [`windows/README.md`](windows/README.md).
 
-- Original format: [`docs/original-skin-format.md`](docs/original-skin-format.md)
-- Default skin: [`skins/ulm-studio/skin.toml`](skins/ulm-studio/skin.toml)
-- Charcoal sibling: [`skins/ulm-studio-dark/skin.toml`](skins/ulm-studio-dark/skin.toml)
-- ## YouTube Music Bridge
+| Key | Action |
+| --- | --- |
+| Space | Play / pause |
+| Z X C V B | Previous, play, pause, stop, next |
+| ← → | Seek ±5 seconds |
+| ↑ ↓ | Volume |
+| S / R | Shuffle / repeat |
+| ⌥G / ⌥E | Equalizer / playlist |
+| J / ⌘J | Jump to track |
+| L | Like / save current companion track |
+| ⌘O | Open files |
+| ⌘1 ⌘2 ⌘3 | Main, EQ, playlist |
+| ⌘D | Cycle 1×, 1.5×, 2× scale |
+| ⌥⌘T | Always on top |
+| ⌘, | Settings |
+| ⌘C ⌘V ⌘X ⌘A | Copy, paste, cut, select all in text fields |
 
-Ulm can follow a `music.youtube.com` tab through a small Manifest V3 extension.
-The unpacked files live in [`extensions/ytm-bridge`](extensions/ytm-bridge) and
-are copied into `Ulm.app/Contents/Resources/extensions/ytm-bridge`.
+Optional global hotkeys, with no Accessibility permission: ⌃⌥Space play/pause, ⌃⌥← previous, ⌃⌥→ next, ⌃⌥U show/hide, ⌃⌥J jump.
 
-1. Open `chrome://extensions`, `arc://extensions`, `brave://extensions`, or `edge://extensions`
-2. Turn on Developer mode
-3. Choose **Load unpacked** and select the `ytm-bridge` folder
-4. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`
+## Trademark
 
-If the extension is not installed, Ulm keeps the existing AppleScript fallback.
-Settings shows a **YouTube Music Bridge** status row.
-
-Classic `.wsz` files are loaded only from paths the user provides
-- Design skills: `compact-player-design`, `cross-platform-windowing`,
-  `dieter-rams-swiftui`, `original-skin-format`, `classic-skin-format`
+Ulm is an independent project. It is not affiliated with Winamp or Llama Group. It uses no Winamp artwork. Classic `.wsz` files load only from paths you supply.
 
 ## License
 
-Dual-licensed under MIT or Apache-2.0.
+Dual-licensed under MIT or Apache-2.0, at your option. See [`LICENSE-MIT`](LICENSE-MIT) and [`LICENSE-APACHE`](LICENSE-APACHE).
+
+Copyright (c) 2026 Eli Brumbaugh.
