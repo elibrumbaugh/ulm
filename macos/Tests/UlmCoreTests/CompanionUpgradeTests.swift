@@ -418,12 +418,12 @@ final class CompanionUpgradeTests: XCTestCase {
     func testYtmListSwapAndUnavailableNote() {
         let first = YtmBridgeState(
             title: "Nude",
-            queue: [YtmQueueItem(title: "Nude", videoId: "aaa")],
+            queue: [YtmQueueItem(title: "Nude", artist: "Radiohead", videoId: "aaa")],
             playlistTitle: "In Rainbows"
         )
         let swapped = YtmBridgeState(
             title: "Intro",
-            queue: [YtmQueueItem(title: "Intro", videoId: "zzz")],
+            queue: [YtmQueueItem(title: "Intro", artist: "Mac Miller", videoId: "zzz")],
             playlistTitle: "Swimming"
         )
         XCTAssertTrue(ytmShouldSwapList(previous: first, next: swapped))
