@@ -45,21 +45,34 @@ public enum SpotifyQueueClick: Equatable, Sendable {
     case skip(Int)
 }
 
-/// Album, playlist, and artist URIs can be sent as `context_uri`.
+/// Album, playlist, artist, and Liked Songs URIs can be sent as `context_uri`.
 public func spotifyPlayableContextURI(_ uri: String) -> String? {
-    let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
-    let parts = trimmed.split(separator: ":")
-    guard parts.count >= 3, parts[0] == "spotify" else { return nil }
-    let kind = String(parts[1])
-    guard kind == "playlist" || kind == "album" || kind == "artist" else { return nil }
-    let id = String(parts[2])
-    return id.isEmpty ? nil : trimmed
+    let resolved = spotifyResolveContext(type: "", uri: uri)
+    switch resolved.kind {
+    case .playlist, .album, .artist:
+        return resolved.uri
+    case .collection:
+        let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.contains(":collection") { return trimmed }
+        return resolved.uri
+    case .unknown:
+        return nil
+    }
 }
 
 /// Prefer the live player context, then the last listed context.
 public func spotifyResolvedContextURI(playerURI: String, listURI: String) -> String {
     if let uri = spotifyPlayableContextURI(playerURI) { return uri }
+    let resolvedPlayer = spotifyResolveContext(type: "", uri: playerURI)
+    if resolvedPlayer.kind == .playlist || resolvedPlayer.kind == .album || resolvedPlayer.kind == .artist {
+        return resolvedPlayer.uri
+    }
     if let uri = spotifyPlayableContextURI(listURI) { return uri }
+    let resolvedList = spotifyResolveContext(type: "", uri: listURI)
+    if resolvedList.kind == .playlist || resolvedList.kind == .album || resolvedList.kind == .artist {
+        return resolvedList.uri
+    }
     return ""
 }
 
@@ -98,7 +111,8 @@ public func spotifyListPlayRequest(
     guard items.indices.contains(index) else { return nil }
     let uri = items[index].uri.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !uri.isEmpty else { return nil }
-    if let context = spotifyPlayableContextURI(contextURI) {
+    let resolved = spotifyResolvedContextURI(playerURI: contextURI, listURI: contextURI)
+    if let context = spotifyPlayableContextURI(resolved.isEmpty ? contextURI : resolved) {
         if spotifyTrackURICount(uri, in: items) > 1 {
             return SpotifyPlayRequest(contextURI: context, offsetPosition: index)
         }
@@ -107,6 +121,18 @@ public func spotifyListPlayRequest(
     let uris = spotifyPlayURIs(from: items, startingAt: index)
     guard !uris.isEmpty else { return nil }
     return SpotifyPlayRequest(uris: uris)
+}
+
+/// Parse a freshly loaded playlist page, then build the LIST-row play body.
+public func spotifyListPlayRequestAfterLoad(
+    playerURI: String,
+    listURI: String,
+    pageJSON: Data,
+    index: Int
+) -> SpotifyPlayRequest? {
+    guard let page = parseSpotifyPlaylistItemsJSON(pageJSON) else { return nil }
+    let contextURI = spotifyResolvedContextURI(playerURI: playerURI, listURI: listURI)
+    return spotifyListPlayRequest(contextURI: contextURI, items: page.items, index: index)
 }
 
 /// QUEUE row 0 is the current track. Later rows skip or play without dropping LIST.
@@ -136,23 +162,18 @@ public func spotifyQueueClick(
     return .play(SpotifyPlayRequest(uris: uris))
 }
 
-/// Keep LIST on the last readable context while a refresh is in flight, when
-/// playback loses its context, or when the new context cannot be listed.
+/// Keep LIST on the last readable context only while a refresh is in flight.
+/// A finished fetch always swaps, even when the new context cannot be listed.
 public func spotifyKeepDisplayedContextList(
     current: SpotifyContextList,
     incomingContextURI: String,
-    incomingListReady: Bool
+    incomingListReady: Bool,
+    incomingUnavailable: Bool = false
 ) -> Bool {
     guard current.hasList else { return false }
-    if incomingListReady,
-       !incomingContextURI.isEmpty,
-       incomingContextURI != current.contextURI
-    {
-        return false
-    }
-    if incomingListReady, incomingContextURI == current.contextURI {
-        return false
-    }
+    if incomingUnavailable { return false }
+    if incomingListReady { return false }
+    _ = incomingContextURI
     return true
 }
 

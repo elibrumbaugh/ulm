@@ -38,6 +38,7 @@ public struct YtmBridgeState: Equatable, Sendable {
     public var queue: [YtmQueueItem]
     public var currentIndex: Int?
     public var playlistTitle: String
+    public var listUnavailable: Bool
 
     public init(
         title: String = "",
@@ -50,7 +51,8 @@ public struct YtmBridgeState: Equatable, Sendable {
         liked: Bool = false,
         queue: [YtmQueueItem] = [],
         currentIndex: Int? = nil,
-        playlistTitle: String = ""
+        playlistTitle: String = "",
+        listUnavailable: Bool = false
     ) {
         self.title = title
         self.artist = artist
@@ -63,6 +65,7 @@ public struct YtmBridgeState: Equatable, Sendable {
         self.queue = queue
         self.currentIndex = currentIndex
         self.playlistTitle = playlistTitle
+        self.listUnavailable = listUnavailable
     }
 
     public var asExternalTrack: ExternalTrack? {
@@ -119,6 +122,7 @@ public func encodeYtmBridgeState(_ state: YtmBridgeState) -> Data? {
         "liked": state.liked,
         "queue": queue,
         "playlistTitle": state.playlistTitle,
+        "listUnavailable": state.listUnavailable,
     ]
     if let currentIndex = state.currentIndex {
         root["currentIndex"] = currentIndex
@@ -157,8 +161,23 @@ public func decodeYtmBridgeState(_ data: Data) -> YtmBridgeState? {
         liked: jsonBool(root["liked"]),
         queue: queue,
         currentIndex: jsonInt(root["currentIndex"]),
-        playlistTitle: root["playlistTitle"] as? String ?? ""
+        playlistTitle: root["playlistTitle"] as? String ?? "",
+        listUnavailable: jsonBool(root["listUnavailable"])
     )
+}
+
+/// Quiet fallback copy when the YouTube Music list cannot be read.
+public let ytmListUnavailableNote = "YouTube Music doesn't share this list."
+
+/// Identity of the LIST contents so a playlist or queue change can swap rows.
+public func ytmListIdentity(_ state: YtmBridgeState) -> String {
+    let ids = state.queue.map(\.videoId).joined(separator: ",")
+    return "\(state.playlistTitle)|\(ids)|\(state.listUnavailable)"
+}
+
+/// True when LIST should replace its rows with the newly posted YTM state.
+public func ytmShouldSwapList(previous: YtmBridgeState, next: YtmBridgeState) -> Bool {
+    ytmListIdentity(previous) != ytmListIdentity(next)
 }
 
 /// Encode a command payload.

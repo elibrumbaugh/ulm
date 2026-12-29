@@ -1034,8 +1034,9 @@ final class PlaylistView: CompactChromeView {
         if showingList {
             controller.autoScrollCompanionPlaylistIfNeeded(visible: Int((listHeight - 4) / CompactMetrics.playlistRow))
             drawCompanionListRows(controller.companionListRows, listHeight: listHeight)
-            if let note = controller.companionPlaylistNote {
-                StudioType.draw(note, at: NSPoint(x: S(16), y: S(height - 34)), color: p.tertiary, size: S(7))
+            if let note = controller.companionPlaylistNote, !controller.companionListRows.isEmpty {
+                let line = StudioType.ellipsize(note, maxWidth: S(243), size: S(7))
+                StudioType.draw(line, at: NSPoint(x: S(16), y: S(height - 34)), color: p.tertiary, size: S(7))
             }
         } else if showingQueue || (controller.showingCompanionPlaylistChrome && controller.companionPlaylistPane == .queue) {
             drawQueueRows(queueRows, listHeight: listHeight)
@@ -1239,7 +1240,16 @@ final class PlaylistView: CompactChromeView {
     private func drawCompanionListRows(_ rows: [SpotifyQueueItem], listHeight: CGFloat) {
         let p = controller.palette
         if rows.isEmpty {
-            StudioType.draw(controller.playlistHint, at: NSPoint(x: S(16), y: S(28)), color: p.playlistNormal, size: S(9))
+            let hint: String
+            if let note = controller.companionPlaylistNote, !note.isEmpty {
+                hint = note
+            } else if controller.showingSpotifyListPane || controller.showingYouTubeListPane {
+                hint = "Loading list…"
+            } else {
+                hint = controller.playlistHint
+            }
+            let line = StudioType.ellipsize(hint, maxWidth: S(243), size: S(9))
+            StudioType.draw(line, at: NSPoint(x: S(16), y: S(28)), color: p.playlistNormal, size: S(9))
             return
         }
         let visible = Int((listHeight - 4) / CompactMetrics.playlistRow)

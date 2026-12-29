@@ -97,6 +97,8 @@
         like.getAttribute("aria-label")?.toLowerCase().includes("undo")
       : false;
     const queue = readQueue();
+    const queueRoot = document.querySelector("ytmusic-player-queue");
+    const listUnavailable = !queueRoot || queue.length === 0;
     return {
       type: "state",
       title,
@@ -110,6 +112,7 @@
       queue,
       currentIndex: currentQueueIndex(queue),
       playlistTitle: playlistTitle(),
+      listUnavailable,
     };
   }
 
