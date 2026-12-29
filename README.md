@@ -69,6 +69,9 @@ macOS proofs:
 - [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
 - [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
 - [`docs/renders/macos/companion-spotify-2x.png`](docs/renders/macos/companion-spotify-2x.png)
+- [`docs/renders/macos/dmg-preview.png`](docs/renders/macos/dmg-preview.png)
+- [`docs/renders/macos/dmg-folder-icon.png`](docs/renders/macos/dmg-folder-icon.png)
+- [`docs/renders/macos/dmg-pair-64-128.png`](docs/renders/macos/dmg-pair-64-128.png)
 
 ## Architecture
 
@@ -115,7 +118,9 @@ I set the product direction, the design, and the quality bar. I directed AI codi
 
 ### macOS
 
-You need macOS 14 or later, the Xcode command line tools, and a current stable Rust toolchain.
+Download the latest disk image from [GitHub Releases](https://github.com/elibrumbaugh/ulm/releases). Open `Ulm-<version>-macOS-arm64.dmg` and drag Ulm to Applications. The DMG and the matching zip are Developer ID signed and notarized, so the app opens without Gatekeeper warnings. Ulm needs macOS 14 or later on Apple silicon.
+
+To build from source you need macOS 14 or later, the Xcode command line tools, and a current stable Rust toolchain.
 
 ```bash
 git clone https://github.com/elibrumbaugh/ulm.git
@@ -124,7 +129,7 @@ macos/scripts/build-app.sh
 open macos/dist/Ulm.app
 ```
 
-`build-app.sh` builds `ulm-ffi`, compiles the Swift package, copies the Ulm Studio skins and the YouTube Music bridge into the app bundle, and ad-hoc signs `Ulm.app` for local runs.
+`build-app.sh` builds `ulm-ffi`, compiles the Swift package, copies the Ulm Studio skins and the YouTube Music bridge into the app bundle, and ad-hoc signs `Ulm.app` for local runs. Maintainer packaging, signing, and notarization are documented in [`macos/README.md`](macos/README.md).
 
 Tests and proofs:
 
