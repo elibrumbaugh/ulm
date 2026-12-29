@@ -5,6 +5,7 @@
 # Swift / macOS
 macos/.build
 macos/dist
+macos/release
 .swiftpm
 *.dSYM
 xcuserdata/
