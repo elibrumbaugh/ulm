@@ -2,8 +2,8 @@
 """Draw the Ulm DMG background and a composed window preview.
 
 The installer window is 660×400 pt. Finder places Ulm.app on the left and an
-Applications symlink on the right. This script paints the bone field, a quiet
-ink path, one vermilion arrow, a small caption, and a restrained 7×5 grille.
+Applications alias on the right. The field is plain bone with a quiet
+centered caption.
 
 Outputs:
   design/dmg/background.png       660×400
@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ICON_PATH = os.path.join(ROOT, "macos", "Resources", "UlmIcon-1024.png")
+FOLDER_PATH = os.path.join(HERE, "Applications-1024.png")
 PREVIEW_PATH = os.path.join(ROOT, "docs", "renders", "macos", "dmg-preview.png")
 
 WINDOW_W = 660
@@ -31,8 +32,6 @@ ICON_CY = 168
 
 BONE = (235, 225, 217)
 INK = (56, 52, 49)
-VERM = (228, 60, 25)
-GRILLE = (214, 202, 192)
 CAPTION = (120, 112, 106)
 SS = 4
 
@@ -64,115 +63,24 @@ def draw_background(scale: int) -> Image.Image:
     draw = ImageDraw.Draw(img)
     px = scale * SS
 
-    # Quiet 7×5 grille, echoing the icon without competing with the icons.
-    grille_pitch = 9 * px
-    grille_dia = 3.2 * px
-    grille_cx = (WINDOW_W / 2) * px
-    grille_cy = 348 * px
-    for row in range(5):
-        for col in range(7):
-            cx = grille_cx + (col - 3) * grille_pitch
-            cy = grille_cy + (row - 2) * grille_pitch
-            r = grille_dia / 2
-            draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GRILLE)
-
-    # Ink dot path from the app toward Applications.
-    path_y = ICON_CY * px
-    path_x0 = 268 * px
-    path_x1 = 378 * px
-    dots = 7
-    dot_r = 1.7 * px
-    for i in range(dots):
-        t = i / (dots - 1)
-        cx = path_x0 + (path_x1 - path_x0) * t
-        draw.ellipse(
-            [cx - dot_r, path_y - dot_r, cx + dot_r, path_y + dot_r],
-            fill=INK,
-        )
-
-    # One vermilion accent: a thin arrow into Applications.
-    tip_x = 400 * px
-    shaft_x = 384 * px
-    head = 7 * px
-    half = 4.2 * px
-    stroke = max(1, int(round(1.25 * px)))
-    draw.line([(shaft_x, path_y), (tip_x - head * 0.35, path_y)], fill=VERM, width=stroke)
-    draw.polygon(
-        [
-            (tip_x, path_y),
-            (tip_x - head, path_y - half),
-            (tip_x - head, path_y + half),
-        ],
-        fill=VERM,
-    )
-
     caption = "Drag to Applications"
     font = load_font(int(round(11 * px)))
     bbox = draw.textbbox((0, 0), caption, font=font)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
     tx = (w - tw) / 2 - bbox[0]
-    ty = 292 * px - th / 2 - bbox[1]
+    ty = 300 * px - th / 2 - bbox[1]
     draw.text((tx, ty), caption, fill=CAPTION, font=font)
 
     out_w, out_h = WINDOW_W * scale, WINDOW_H * scale
     return img.resize((out_w, out_h), Image.Resampling.LANCZOS)
 
 
-def applications_icon(size: int) -> Image.Image:
-    """Simplified Applications folder for the review preview only."""
-    ss = 4
-    s = size * ss
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    body = (64, 140, 222, 255)
-    tab = (52, 122, 204, 255)
-    lip = (92, 164, 232, 255)
-    inset = int(s * 0.07)
-    d.rounded_rectangle(
-        [inset, int(s * 0.14), int(s * 0.48), int(s * 0.32)],
-        radius=int(s * 0.045),
-        fill=tab,
-    )
-    d.rounded_rectangle(
-        [inset, int(s * 0.22), s - inset, int(s * 0.88)],
-        radius=int(s * 0.09),
-        fill=body,
-    )
-    d.rounded_rectangle(
-        [inset, int(s * 0.22), s - inset, int(s * 0.34)],
-        radius=int(s * 0.06),
-        fill=lip,
-    )
-    ink = (255, 255, 255, 240)
-    cx, cy = s * 0.50, s * 0.58
-    ah, aw = s * 0.30, s * 0.24
-    stroke = s * 0.038
-    left = [
-        (cx, cy - ah / 2),
-        (cx - aw / 2, cy + ah / 2),
-        (cx - aw / 2 + stroke * 1.3, cy + ah / 2),
-        (cx, cy - ah / 2 + stroke * 2.1),
-    ]
-    right = [
-        (cx, cy - ah / 2),
-        (cx + aw / 2, cy + ah / 2),
-        (cx + aw / 2 - stroke * 1.3, cy + ah / 2),
-        (cx, cy - ah / 2 + stroke * 2.1),
-    ]
-    d.polygon(left, fill=ink)
-    d.polygon(right, fill=ink)
-    bar_y = cy + ah * 0.10
-    d.rounded_rectangle(
-        [cx - aw * 0.20, bar_y, cx + aw * 0.20, bar_y + stroke * 0.85],
-        radius=stroke * 0.3,
-        fill=ink,
-    )
-    return img.resize((size, size), Image.Resampling.LANCZOS)
-
-
 def draw_preview(background_2x: Image.Image) -> Image.Image:
     """Compose a Finder-like window with the icons placed for review."""
+    if not os.path.exists(FOLDER_PATH):
+        raise SystemExit(f"missing folder icon: {FOLDER_PATH}")
+
     scale = 2
     pad = 48 * scale
     title_h = 28 * scale
@@ -197,13 +105,11 @@ def draw_preview(background_2x: Image.Image) -> Image.Image:
     canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow).convert("RGB")
     draw = ImageDraw.Draw(canvas)
 
-    # Window chrome.
     draw.rounded_rectangle(
         [wx, wy, wx + win_w, wy + win_h],
         radius=radius,
         fill=(246, 244, 241),
     )
-    # Title bar.
     draw.rectangle(
         [wx, wy + title_h - 1, wx + win_w, wy + title_h],
         fill=(220, 214, 208),
@@ -227,9 +133,7 @@ def draw_preview(background_2x: Image.Image) -> Image.Image:
     )
 
     content = background_2x.convert("RGB")
-    # Clip content to the rounded window by pasting, then covering bottom corners.
     canvas.paste(content, (wx, wy + title_h))
-    # Restore rounded bottom corners over the pasted background.
     mask = Image.new("L", (win_w, win_h), 0)
     md = ImageDraw.Draw(mask)
     md.rounded_rectangle([0, 0, win_w - 1, win_h - 1], radius=radius, fill=255)
@@ -237,7 +141,6 @@ def draw_preview(background_2x: Image.Image) -> Image.Image:
     window.paste(canvas.crop((wx, wy, wx + win_w, wy + title_h)), (0, 0))
     window.paste(content, (0, title_h))
     rounded = Image.new("RGB", canvas.size, (228, 224, 218))
-    # Keep the drop shadow already on canvas, then stamp the rounded window.
     rounded.paste(canvas, (0, 0))
     rounded.paste(window, (wx, wy), mask)
     canvas = rounded
@@ -247,7 +150,9 @@ def draw_preview(background_2x: Image.Image) -> Image.Image:
     app_icon = Image.open(ICON_PATH).convert("RGBA").resize(
         (icon_px, icon_px), Image.Resampling.LANCZOS
     )
-    apps_icon = applications_icon(icon_px)
+    apps_icon = Image.open(FOLDER_PATH).convert("RGBA").resize(
+        (icon_px, icon_px), Image.Resampling.LANCZOS
+    )
 
     def paste_icon(icon: Image.Image, cx: int, cy: int, label: str) -> None:
         x = wx + cx * scale - icon_px // 2

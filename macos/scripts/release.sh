@@ -11,6 +11,7 @@ INFO_PLIST="$MACOS/Resources/Info.plist"
 ICNS="$MACOS/Resources/Ulm.icns"
 BG1="$ROOT/design/dmg/background.png"
 BG2="$ROOT/design/dmg/background@2x.png"
+FOLDER_ICNS="$ROOT/design/dmg/Applications.icns"
 
 IDENTITY="${ULM_SIGN_IDENTITY:-Developer ID Application: ELI BRUMBAUGH (HRV975B9P7)}"
 NOTARY_PROFILE="${ULM_NOTARY_PROFILE:-ulm-notary}"
@@ -186,6 +187,63 @@ make_hidpi_tiff() {
   fi
 }
 
+create_applications_alias() {
+  local volume="$1"
+  osascript - "$volume" <<'APPLESCRIPT'
+on run argv
+  set volPath to item 1 of argv
+  tell application "Finder"
+    set destFolder to POSIX file volPath as alias
+    set appsFolder to POSIX file "/Applications" as alias
+    set newAlias to make alias file to appsFolder at destFolder
+    set name of newAlias to "Applications"
+  end tell
+end run
+APPLESCRIPT
+}
+
+set_custom_icon() {
+  local icns_path="$1"
+  local file_path="$2"
+  osascript - "$icns_path" "$file_path" <<'APPLESCRIPT'
+use framework "AppKit"
+use scripting additions
+
+on run argv
+  set icnsPath to item 1 of argv
+  set filePath to item 2 of argv
+  set img to current application's NSImage's alloc()'s initWithContentsOfFile:icnsPath
+  if img is missing value then
+    error "could not load icon " & icnsPath
+  end if
+  set ok to current application's NSWorkspace's sharedWorkspace()'s setIcon:img forFile:filePath options:0
+  if ok is false then
+    error "NSWorkspace setIcon failed for " & filePath
+  end if
+end run
+APPLESCRIPT
+}
+
+install_applications_drop_target() {
+  local volume="$1"
+  local alias_path="$volume/Applications"
+
+  step "Creating Applications drop target"
+  rm -rf "$alias_path"
+  if create_applications_alias "$volume" && [[ -e "$alias_path" ]]; then
+    if set_custom_icon "$FOLDER_ICNS" "$alias_path"; then
+      echo "Applications alias is ready with the custom folder icon"
+    else
+      echo "warning: could not set the custom Applications icon; the alias still points at /Applications" >&2
+    fi
+    return 0
+  fi
+
+  echo "warning: Finder alias to /Applications failed; falling back to a plain symlink" >&2
+  rm -rf "$alias_path" "$volume/Applications alias"
+  ln -s /Applications "$alias_path"
+}
+
 layout_dmg_window() {
   local background_posix="$1"
   osascript - "$VOLUME_NAME" "$background_posix" "$WINDOW_W" "$WINDOW_H" \
@@ -247,7 +305,6 @@ build_dmg() {
   rm -rf "$stage"
   mkdir -p "$stage/.background"
   ditto "$app" "$stage/Ulm.app"
-  ln -s /Applications "$stage/Applications"
   cp "$tiff" "$stage/.background/background.tiff"
   cp "$ICNS" "$stage/.VolumeIcon.icns"
 
@@ -279,6 +336,8 @@ build_dmg() {
   fi
 
   chflags hidden "$MOUNT/.background" || true
+  install_applications_drop_target "$MOUNT"
+  [[ -e "$MOUNT/Applications" ]] || die "Applications drop target missing from the mounted DMG"
   layout_dmg_window "$MOUNT/.background/background.tiff"
 
   sync
@@ -306,6 +365,7 @@ require_cmd security
 [[ -f "$INFO_PLIST" ]] || die "missing Info.plist: $INFO_PLIST"
 [[ -f "$ICNS" ]] || die "missing app icon: $ICNS"
 [[ -f "$BG1" && -f "$BG2" ]] || die "missing DMG backgrounds; run python3 design/dmg/generate_background.py"
+[[ -f "$FOLDER_ICNS" ]] || die "missing Applications icon; run python3 design/dmg/generate_folder_icon.py"
 [[ -x "$MACOS/scripts/build-app.sh" ]] || die "missing macos/scripts/build-app.sh"
 
 PLIST_VERSION="$(plist_short_version)"
