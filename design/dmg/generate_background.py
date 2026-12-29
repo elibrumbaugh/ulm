@@ -35,8 +35,8 @@ INK = (56, 52, 49)
 # Tertiary ink with WCAG contrast above 4.5:1 on FIELD.
 CAPTION = (88, 82, 76)
 SS = 4
-LABEL_GAP = 8
-CAPTION_GAP = 16
+# 288 pt is 80 px below the icon-label baseline in the 2× preview, on the 8 pt grid.
+CAPTION_TOP = 288
 
 FONT_CANDIDATES = [
     "/System/Library/Fonts/SFNS.ttf",
@@ -66,20 +66,12 @@ def draw_background(scale: int) -> Image.Image:
     draw = ImageDraw.Draw(img)
     px = scale * SS
 
-    label_font = load_font(int(round(12 * px)))
-    label_bbox = draw.textbbox((0, 0), "Applications", font=label_font)
-    label_h = (label_bbox[3] - label_bbox[1]) / px
-    label_bottom = ICON_CY + ICON_SIZE / 2 + LABEL_GAP + label_h
-    caption_top = label_bottom + CAPTION_GAP
-    # Keep the caption on the 8 pt grid.
-    caption_top = 8 * round(caption_top / 8)
-
     caption = "Drag to Applications"
     font = load_font(int(round(11 * px)))
     bbox = draw.textbbox((0, 0), caption, font=font)
     tw = bbox[2] - bbox[0]
     tx = (w - tw) / 2 - bbox[0]
-    ty = caption_top * px - bbox[1]
+    ty = CAPTION_TOP * px - bbox[1]
     draw.text((tx, ty), caption, fill=CAPTION, font=font)
 
     out_w, out_h = WINDOW_W * scale, WINDOW_H * scale
