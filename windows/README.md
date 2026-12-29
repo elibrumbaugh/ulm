@@ -1,4 +1,8 @@
-# Ulm for Windows
+# Ulm for Windows (experimental)
+
+This Win32 shell is experimental. The macOS AppKit shell is the primary app.
+Layout, snapping, and skin rendering are covered by tests. Day-to-day Windows
+playback is unfinished.
 
 Native Win32 shell for the Ulm compact player. It is a sibling of the macOS
 AppKit shell: the same 275×116 tower, Ulm Studio Bone and Charcoal, and the

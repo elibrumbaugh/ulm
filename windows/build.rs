@@ -9,7 +9,7 @@ fn main() {
     res.set("ProductName", "Ulm");
     res.set("FileDescription", "Ulm compact player");
     res.set("OriginalFilename", "Ulm.exe");
-    res.set("LegalCopyright", "Ulm contributors");
+    res.set("LegalCopyright", "Copyright (c) 2026 Eli Brumbaugh");
     res.compile()
         .expect("compile Ulm.exe icon resource with windres");
 }
