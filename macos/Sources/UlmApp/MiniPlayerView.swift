@@ -245,7 +245,32 @@ final class MiniPlayerView: NSView {
         }
     }
 
+    /// Freeze Tile fades and install hover chrome before an offscreen capture.
+    func prepareSnapshot() {
+        lastTrackKey = "\(shownTitle)|\(shownArtist)"
+        lastArt = art
+        trackFade = 1
+        lastPlaying = playing
+        glyphFade = 1
+        if snapshotHover {
+            hoverProgress = 1
+            hoverSettle = 0
+            let chrome = MiniChrome.resolve(controller: controller)
+            syncTileGlass(visible: true, chrome: chrome)
+            syncTileHoverChrome(progress: 1, chrome: chrome)
+        }
+        needsDisplay = true
+        layoutSubtreeIfNeeded()
+    }
+
     private func noteTrackChange() {
+        if controller.snapshotLocked {
+            trackFade = 1
+            glyphFade = 1
+            lastTrackKey = "\(shownTitle)|\(shownArtist)"
+            lastPlaying = playing
+            return
+        }
         let key = "\(shownTitle)|\(shownArtist)"
         if key != lastTrackKey {
             let rapid = Date().timeIntervalSince(lastTrackChangeAt) < MotionTokens.trackRapidThreshold
@@ -821,6 +846,14 @@ final class MiniTileHoverChrome: NSView {
         let shift = NSAffineTransform()
         shift.translateX(by: 0, yBy: settle)
         shift.concat()
+        let hover = miniTileHoverLayout(size: owner.controller.mini.size)
+        let radius = max(CGFloat(miniCornerRadius(size: owner.controller.mini.size)) - 2, 4)
+        MiniGlass.hoverFill.setFill()
+        NSBezierPath(
+            roundedRect: NSRect(x: hover.bar.x, y: hover.bar.y, width: hover.bar.width, height: hover.bar.height),
+            xRadius: radius,
+            yRadius: radius
+        ).fill()
         owner.drawTileHoverContents(chrome: chrome)
         NSGraphicsContext.current?.restoreGraphicsState()
     }

@@ -509,6 +509,8 @@ enum Snapshot {
     }
 
     private static func captureMini(controller: PlayerController, to directory: URL) throws {
+        MiniGlass.snapshotCapture = true
+        defer { MiniGlass.snapshotCapture = false }
         controller.companion = nil
         controller.preferredSource = .local
         _ = controller.engine.play()
@@ -564,6 +566,7 @@ enum Snapshot {
             view.snapshotHover = hover
             view.hoverProgress = hover ? 1 : 0
             view.frame = NSRect(x: 0, y: 0, width: dim.width, height: dim.height)
+            view.prepareSnapshot()
             let host = MiniGlass.makeHost(
                 chrome: view,
                 size: size,

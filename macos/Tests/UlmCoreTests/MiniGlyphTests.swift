@@ -20,7 +20,14 @@ final class MiniGlyphTests: XCTestCase {
         let layout = miniGlyphLayout(kind: .play, key: key, backingScale: 2)
         let target = miniPlayCentroidTarget(key: key)
         XCTAssertEqual(layout.centroidX, target.x, accuracy: 0.5)
-        XCTAssertGreaterThan(layout.centroidX, key.x + key.width / 2)
+        guard let triangle = layout.triangle else {
+            return XCTFail("play glyph needs a triangle")
+        }
+        let boxCenter = (triangle.baseX + triangle.tipX) / 2
+        // A 9% shift moves the bounding box right of the key; the mass centroid stays left of centre.
+        XCTAssertGreaterThan(boxCenter, key.x + key.width / 2)
+        let unshiftedMass = key.x + key.width / 2 - MiniGlyphMetrics.standard.triangleWidth / 6
+        XCTAssertGreaterThan(layout.centroidX, unshiftedMass)
         let shift = MiniGlyphMetrics.standard.playShift
         XCTAssertEqual(shift, MiniGlyphMetrics.standard.triangleWidth * 0.09, accuracy: 0.001)
     }

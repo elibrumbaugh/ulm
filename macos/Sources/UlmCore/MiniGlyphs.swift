@@ -85,12 +85,13 @@ public func miniGlyphLayout(
         )
         return finished(bars: [left, right], triangle: nil, expand: nil)
     case .play:
-        let width = metrics.triangleWidth
+        let width = snap(metrics.triangleWidth)
         let height = metrics.triangleHeight
-        let baseX = cx - width / 2 + metrics.playShift
+        // Snap the triangle as one piece so the 9% optical shift survives the pixel grid.
+        let baseX = snap(cx - width / 2 + metrics.playShift)
         let triangle = MiniGlyphTriangle(
-            tipX: snap(baseX + width),
-            baseX: snap(baseX),
+            tipX: baseX + width,
+            baseX: baseX,
             midY: snap(cy),
             halfHeight: height / 2
         )
