@@ -476,6 +476,9 @@ if [[ "$PUBLISH" -eq 1 ]]; then
     gh release create "$TAG" --title "Ulm ${VERSION}" --notes "Ulm ${VERSION}"
   fi
   gh release upload "$TAG" "$DMG_OUT" "$ZIP_OUT" --clobber
+  echo
+  echo "==> Updating Homebrew cask"
+  "$ROOT/macos/scripts/bump-cask.sh" "$VERSION" || echo "warning: cask bump failed; run macos/scripts/bump-cask.sh $VERSION"
 fi
 
 step "Release artifacts"
