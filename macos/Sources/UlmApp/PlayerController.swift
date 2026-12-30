@@ -289,6 +289,20 @@ final class PlayerController {
         return "Local"
     }
 
+    var displayAlbum: String {
+        if showingCompanion, let companion {
+            return companion.album
+        }
+        return ""
+    }
+
+    /// Local file path for artwork lookup. Companion sources do not expose art here.
+    var menuBarArtworkPath: String? {
+        if showingCompanion { return nil }
+        let path = engine.path
+        return path.isEmpty ? nil : path
+    }
+
     var displayPosition: Double? {
         if showingCompanion {
             settlePendingCompanionControls()

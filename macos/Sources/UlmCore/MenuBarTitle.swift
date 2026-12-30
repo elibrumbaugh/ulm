@@ -94,6 +94,53 @@ public func menuBarDisplayTitle(
     return truncateMenuBarTitle(formatted, maxWidth: maxWidth, measure: measure)
 }
 
+/// Header title for the status-item menu. Idle playback reads "Not playing".
+public func menuBarHeaderTitle(hasTrack: Bool, title: String?) -> String {
+    guard hasTrack else { return "Not playing" }
+    let trimmed = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? "Not playing" : trimmed
+}
+
+/// Second header line: artist, optional album, and source.
+public func menuBarHeaderSubtitle(
+    hasTrack: Bool,
+    artist: String?,
+    album: String?,
+    source: String,
+    includeAlbum: Bool
+) -> String {
+    guard hasTrack else { return "" }
+    let trimmedArtist = (artist ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedAlbum = (album ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
+    var parts: [String] = []
+    if !trimmedArtist.isEmpty { parts.append(trimmedArtist) }
+    if includeAlbum, !trimmedAlbum.isEmpty { parts.append(trimmedAlbum) }
+    if !trimmedSource.isEmpty { parts.append(trimmedSource) }
+    return parts.joined(separator: " · ")
+}
+
+/// Status-item menu width. Long names may grow the menu up to 320 pt.
+public let menuBarMenuMinWidthPoints: Double = 240
+public let menuBarMenuMaxWidthPoints: Double = 320
+
+public func menuBarMenuWidth(contentWidth: Double) -> Double {
+    min(max(contentWidth, menuBarMenuMinWidthPoints), menuBarMenuMaxWidthPoints)
+}
+
+/// Marquee timing for an overflowing header line.
+public let menuBarMarqueeDelaySeconds: Double = 1.2
+public let menuBarMarqueePointsPerSecond: Double = 30
+public let menuBarMarqueeEndPauseSeconds: Double = 1.0
+
+public func menuBarShouldMarquee(
+    reduceMotion: Bool,
+    textWidth: Double,
+    availableWidth: Double
+) -> Bool {
+    !reduceMotion && textWidth > availableWidth + 0.5 && availableWidth > 0
+}
+
 /// Disabled header line for the status-item menu: title, artist, source.
 public func menuBarNowPlayingLine(
     title: String?,
@@ -107,7 +154,7 @@ public func menuBarNowPlayingLine(
     if !trimmedTitle.isEmpty { parts.append(trimmedTitle) }
     if !trimmedArtist.isEmpty { parts.append(trimmedArtist) }
     if parts.isEmpty {
-        return trimmedSource.isEmpty ? "Nothing playing" : trimmedSource
+        return trimmedSource.isEmpty ? "Not playing" : trimmedSource
     }
     if !trimmedSource.isEmpty { parts.append(trimmedSource) }
     return parts.joined(separator: " · ")

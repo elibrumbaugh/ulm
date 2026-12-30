@@ -6,6 +6,8 @@ struct MenuBarNowPlaying: Equatable {
     var title: String
     var artist: String
     var sourceLabel: String
+    var album: String
+    var artworkPath: String?
     var hasTrack: Bool
     var playing: Bool
     var paused: Bool
@@ -32,6 +34,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         title: "",
         artist: "",
         sourceLabel: "Local",
+        album: "",
+        artworkPath: nil,
         hasTrack: false,
         playing: false,
         paused: false,
@@ -45,6 +49,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var showTitle = false
     private var titleStyle: MenuBarTitleStyle = .title
     private var menuIsOpen = false
+    private var headerView: MenuBarHeaderView?
+    private var openMenu: NSMenu?
+    /// Screenshot override. Nil follows the system Reduce Motion setting.
+    var reduceMotionOverride: Bool?
 
     var onPlayPause: (() -> Void)?
     var onNext: (() -> Void)?
@@ -74,7 +82,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         self.showTitle = showTitle
         self.titleStyle = style
         applyButton()
-        if !menuIsOpen {
+        if menuIsOpen, let openMenu {
+            refreshOpenMenu(openMenu)
+        } else {
             rebuildMenu()
         }
     }
@@ -158,44 +168,170 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
-
-        let headerTitle: String
-        if nowPlaying.hasTrack {
-            headerTitle = menuBarNowPlayingLine(
-                title: nowPlaying.title,
-                artist: nowPlaying.artist,
-                source: nowPlaying.sourceLabel
-            )
-        } else {
-            headerTitle = "Nothing playing"
-        }
-        let header = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        menu.addItem(NSMenuItem.separator())
-
-        let playTitle = nowPlaying.playing ? "Pause" : "Play"
-        menu.addItem(Self.command(playTitle, action: #selector(playPause), enabled: nowPlaying.playEnabled, target: self))
-        menu.addItem(Self.command("Next", action: #selector(next), enabled: nowPlaying.nextEnabled, target: self))
-        menu.addItem(Self.command("Previous", action: #selector(previous), enabled: nowPlaying.previousEnabled, target: self))
-        let likeTitle = nowPlaying.liked ? "Unlike" : "Like"
-        let like = Self.command(likeTitle, action: #selector(like), enabled: nowPlaying.likeEnabled, target: self)
-        like.toolTip = nowPlaying.likeEnabled ? nil : (nowPlaying.likeTooltip ?? companionLikeUnavailableTooltip)
-        menu.addItem(like)
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(Self.command("Show Ulm", action: #selector(showUlm), enabled: true, target: self))
-        menu.addItem(Self.command("Settings…", action: #selector(openSettings), enabled: true, target: self, keyEquivalent: ","))
-        menu.addItem(Self.command("Quit Ulm", action: #selector(quit), enabled: true, target: self, keyEquivalent: "q"))
+        populate(menu)
         return menu
     }
 
+    private func populate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.autoenablesItems = false
+
+        let width = menuWidth()
+        menu.minimumWidth = width
+        let header = NSMenuItem()
+        let view = MenuBarHeaderView(frame: NSRect(x: 0, y: 0, width: width, height: 48))
+        headerView = view
+        header.view = view
+        header.isEnabled = true
+        menu.addItem(header)
+        applyHeader(width: width)
+        menu.addItem(NSMenuItem.separator())
+
+        let transportEnabled = nowPlaying.hasTrack
+        menu.addItem(Self.command(
+            "Previous",
+            symbol: "backward.fill",
+            action: #selector(previous),
+            enabled: transportEnabled && nowPlaying.previousEnabled,
+            target: self
+        ))
+        let playTitle = nowPlaying.playing ? "Pause" : "Play"
+        let playSymbol = nowPlaying.playing ? "pause.fill" : "play.fill"
+        menu.addItem(Self.command(
+            playTitle,
+            symbol: playSymbol,
+            action: #selector(playPause),
+            enabled: transportEnabled && nowPlaying.playEnabled,
+            target: self,
+            keyEquivalent: " "
+        ))
+        menu.addItem(Self.command(
+            "Next",
+            symbol: "forward.fill",
+            action: #selector(next),
+            enabled: transportEnabled && nowPlaying.nextEnabled,
+            target: self
+        ))
+        let likeTitle = nowPlaying.liked ? "Unlike" : "Like"
+        let like = Self.command(
+            likeTitle,
+            symbol: nowPlaying.liked ? "heart.fill" : "heart",
+            action: #selector(like),
+            enabled: transportEnabled && nowPlaying.likeEnabled,
+            target: self,
+            tint: nowPlaying.liked ? Self.likedHeartColor : nil
+        )
+        like.toolTip = nowPlaying.likeEnabled ? nil : (nowPlaying.likeTooltip ?? companionLikeUnavailableTooltip)
+        menu.addItem(like)
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(Self.command("Show Ulm", symbol: "macwindow", action: #selector(showUlm), enabled: true, target: self))
+        menu.addItem(Self.command(
+            "Settings…",
+            symbol: "gearshape",
+            action: #selector(openSettings),
+            enabled: true,
+            target: self,
+            keyEquivalent: ","
+        ))
+        menu.addItem(Self.command(
+            "Quit Ulm",
+            symbol: "power",
+            action: #selector(quit),
+            enabled: true,
+            target: self,
+            keyEquivalent: "q"
+        ))
+    }
+
+    private func refreshOpenMenu(_ menu: NSMenu) {
+        populate(menu)
+        headerView?.startMarquee()
+    }
+
+    private func menuWidth() -> CGFloat {
+        let title = menuBarHeaderTitle(hasTrack: nowPlaying.hasTrack, title: nowPlaying.title)
+        let album = resolvedAlbum()
+        let subtitle = menuBarHeaderSubtitle(
+            hasTrack: nowPlaying.hasTrack,
+            artist: nowPlaying.artist,
+            album: album,
+            source: nowPlaying.sourceLabel,
+            includeAlbum: true
+        )
+        let titleWidth = (title as NSString).size(withAttributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+        ]).width
+        let subtitleWidth = (subtitle as NSString).size(withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+        ]).width
+        let art: CGFloat = MenuBarArtwork.image(for: nowPlaying.artworkPath) == nil
+            ? 0
+            : MenuBarHeaderView.artSide + MenuBarHeaderView.artGap
+        let content = Double(max(titleWidth, subtitleWidth) + art + MenuBarHeaderView.horizontalInset * 2)
+        return CGFloat(menuBarMenuWidth(contentWidth: content))
+    }
+
+    private func resolvedAlbum() -> String {
+        let companionAlbum = nowPlaying.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !companionAlbum.isEmpty { return companionAlbum }
+        return MenuBarArtwork.album(for: nowPlaying.artworkPath)
+    }
+
+    private func applyHeader(width: CGFloat) {
+        let artwork = MenuBarArtwork.image(for: nowPlaying.artworkPath)
+        let album = resolvedAlbum()
+        let textWidth = width - MenuBarHeaderView.horizontalInset * 2
+            - (artwork == nil ? 0 : MenuBarHeaderView.artSide + MenuBarHeaderView.artGap)
+        let albumLine = menuBarHeaderSubtitle(
+            hasTrack: nowPlaying.hasTrack,
+            artist: nowPlaying.artist,
+            album: album,
+            source: nowPlaying.sourceLabel,
+            includeAlbum: true
+        )
+        let albumWidth = (albumLine as NSString).size(withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+        ]).width
+        let includeAlbum = !album.isEmpty && albumWidth <= textWidth
+        let subtitle = menuBarHeaderSubtitle(
+            hasTrack: nowPlaying.hasTrack,
+            artist: nowPlaying.artist,
+            album: album,
+            source: nowPlaying.sourceLabel,
+            includeAlbum: includeAlbum
+        )
+        headerView?.apply(
+            title: menuBarHeaderTitle(hasTrack: nowPlaying.hasTrack, title: nowPlaying.title),
+            subtitle: subtitle,
+            artwork: artwork,
+            width: width,
+            reduceMotion: reduceMotionEnabled
+        )
+    }
+
+    private var reduceMotionEnabled: Bool {
+        if let reduceMotionOverride { return reduceMotionOverride }
+        return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private static let likedHeartColor = NSColor(
+        srgbRed: 0xE4 / 255,
+        green: 0x3C / 255,
+        blue: 0x19 / 255,
+        alpha: 1
+    )
+
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
+        openMenu = menu
         menuNeedsUpdate(menu)
+        headerView?.startMarquee()
     }
 
     func menuDidClose(_ menu: NSMenu) {
+        headerView?.stopMarquee()
         menuIsOpen = false
+        openMenu = nil
         rebuildMenu()
     }
 
@@ -211,15 +347,32 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     private static func command(
         _ title: String,
+        symbol: String,
         action: Selector,
         enabled: Bool,
         target: AnyObject,
-        keyEquivalent: String = ""
+        keyEquivalent: String = "",
+        tint: NSColor? = nil
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
         item.target = target
         item.isEnabled = enabled
+        item.image = symbolImage(symbol, tint: tint)
         return item
+    }
+
+    private static func symbolImage(_ name: String, tint: NSColor?) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+        guard var image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return nil }
+        if let tint {
+            image = image.tinted(tint)
+            image.isTemplate = false
+        } else {
+            image.isTemplate = true
+        }
+        image.size = NSSize(width: 16, height: 16)
+        return image
     }
 
     @objc private func playPause() { onPlayPause?() }
@@ -254,5 +407,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         image.isTemplate = true
         return image
+    }
+}
+
+private extension NSImage {
+    func tinted(_ color: NSColor) -> NSImage {
+        let copy = NSImage(size: size)
+        copy.lockFocus()
+        color.set()
+        let rect = NSRect(origin: .zero, size: size)
+        draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+        rect.fill(using: .sourceAtop)
+        copy.unlockFocus()
+        return copy
     }
 }

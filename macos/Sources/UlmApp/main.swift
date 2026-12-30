@@ -19,6 +19,19 @@ if let index = args.firstIndex(of: "--snapshot"), args.indices.contains(index + 
     }
 }
 
+if let index = args.firstIndex(of: "--menu-screenshot"), args.indices.contains(index + 1) {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let out = URL(fileURLWithPath: args[index + 1], isDirectory: true)
+    do {
+        try MenuBarScreenshot.captureAll(to: out)
+        exit(0)
+    } catch {
+        fputs("menu screenshot failed: \(error)\n", stderr)
+        exit(1)
+    }
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -25,6 +25,7 @@ let ulmLink: [LinkerSetting] = [
     .linkedFramework("Security"),
     .linkedFramework("SystemConfiguration"),
     .linkedFramework("AppKit"),
+    .linkedFramework("AVFoundation"),
     .linkedFramework("SwiftUI"),
     .linkedFramework("UniformTypeIdentifiers"),
     .linkedFramework("MediaPlayer"),
