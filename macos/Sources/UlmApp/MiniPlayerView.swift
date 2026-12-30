@@ -7,6 +7,8 @@ final class MiniPlayerView: NSView {
     var art: NSImage?
     var hoverProgress: CGFloat = 0
     var snapshotHover = false
+    var demoTitle: String?
+    var demoArtist: String?
     var pressed: String?
     var hovered: String?
     var onAction: ((String) -> Void)?
@@ -23,13 +25,21 @@ final class MiniPlayerView: NSView {
         self.controller = controller
         super.init(frame: .zero)
         wantsLayer = true
+        applyCornerMask()
+    }
+
+    func applyCornerMask() {
+        let radius = CGFloat(miniCornerRadius(size: controller.mini.size))
+        layer?.cornerRadius = radius
+        layer?.masksToBounds = true
+        layer?.cornerCurve = .continuous
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
@@ -107,8 +117,13 @@ final class MiniPlayerView: NSView {
         case .strip:
             drawStrip(chrome: chrome)
         }
+        let radius = CGFloat(miniCornerRadius(size: controller.mini.size))
         chrome.rim.setStroke()
-        let border = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
+        let border = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+            xRadius: radius,
+            yRadius: radius
+        )
         border.lineWidth = 1
         border.stroke()
     }
@@ -117,14 +132,25 @@ final class MiniPlayerView: NSView {
         MiniArt.draw(art, in: bounds, chrome: chrome)
         let progress = snapshotHover ? 1 : hoverProgress
         guard progress > 0.01 else { return }
-        chrome.overlay.withAlphaComponent(chrome.overlay.alphaComponent * progress).setFill()
-        bounds.fill()
-        drawTransportCluster(in: bounds, chrome: chrome, playSize: tilePlaySize, alpha: progress)
+        drawTileScrim(chrome: chrome, alpha: progress)
+        drawTransportCluster(chrome: chrome, playSize: tilePlaySize, alpha: progress)
         drawProgressLine(
             in: NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2),
             chrome: chrome,
             visible: true
         )
+    }
+
+    private func drawTileScrim(chrome: MiniChrome, alpha: CGFloat) {
+        let scrimH = bounds.height * 0.40
+        let steps = max(Int(scrimH.rounded()), 1)
+        let ink = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1)
+        for i in 0..<steps {
+            let t = CGFloat(i) / CGFloat(max(steps - 1, 1))
+            ink.withAlphaComponent(0.55 * alpha * t).setFill()
+            NSRect(x: 0, y: bounds.height - scrimH + CGFloat(i), width: bounds.width, height: 1.5).fill()
+        }
+        _ = chrome
     }
 
     private var tilePlaySize: CGFloat {
@@ -140,28 +166,22 @@ final class MiniPlayerView: NSView {
         MiniArt.draw(art, in: NSRect(x: 0, y: 0, width: artSide, height: artSide), chrome: chrome)
         chrome.rim.setFill()
         NSRect(x: 0, y: artSide, width: bounds.width, height: 1).fill()
-        let strip = NSRect(x: 0, y: artSide + 1, width: bounds.width, height: bounds.height - artSide - 1)
+        let layout = miniDeckLayout(size: controller.mini.size)
         chrome.recessed.setFill()
-        strip.fill()
-        let pad: CGFloat = controller.mini.size == .small ? 6 : 8
+        nsRect(layout.strip).fill()
         let titleSize: CGFloat = controller.mini.size == .large ? 12 : (controller.mini.size == .medium ? 11 : 9)
-        let title = StudioType.ellipsize(controller.displayTitle, maxWidth: strip.width - pad * 2, size: titleSize, weight: .medium)
-        StudioType.draw(title, at: NSPoint(x: pad, y: strip.minY + pad - 1), color: chrome.ink, size: titleSize, weight: .medium)
-        let artist = StudioType.ellipsize(artistLine, maxWidth: strip.width - pad * 2, size: titleSize - 2)
-        StudioType.draw(artist, at: NSPoint(x: pad, y: strip.minY + pad + titleSize + 1), color: chrome.muted, size: titleSize - 2)
-        let keyH: CGFloat = controller.mini.size == .small ? 16 : 18
-        let keyW: CGFloat = controller.mini.size == .small ? 22 : 26
-        let keysY = strip.maxY - pad - keyH - 8
-        let totalW = keyW * 3 + 8
-        let keysX = (bounds.width - totalW) / 2
-        drawKey("prev", rect: NSRect(x: keysX, y: keysY, width: keyW, height: keyH), kind: .prev, chrome: chrome, enabled: true)
-        drawKey("play", rect: NSRect(x: keysX + keyW + 4, y: keysY, width: keyW, height: keyH), kind: playing ? .pause : .play, chrome: chrome, play: true, enabled: true)
-        drawKey("next", rect: NSRect(x: keysX + (keyW + 4) * 2, y: keysY, width: keyW, height: keyH), kind: .next, chrome: chrome, enabled: true)
-        drawProgressLine(
-            in: NSRect(x: pad, y: strip.maxY - 5, width: strip.width - pad * 2, height: 2),
-            chrome: chrome,
-            visible: true
-        )
+        if let titleRect = layout.title {
+            let title = StudioType.ellipsize(shownTitle, maxWidth: CGFloat(titleRect.width), size: titleSize, weight: .medium)
+            StudioType.draw(title, at: NSPoint(x: CGFloat(titleRect.x), y: CGFloat(titleRect.y)), color: chrome.ink, size: titleSize, weight: .medium)
+        }
+        if let artistRect = layout.artist {
+            let artist = StudioType.ellipsize(shownArtist, maxWidth: CGFloat(artistRect.width), size: titleSize - 2)
+            StudioType.draw(artist, at: NSPoint(x: CGFloat(artistRect.x), y: CGFloat(artistRect.y)), color: chrome.muted, size: titleSize - 2)
+        }
+        drawKey("prev", rect: nsRect(layout.previous), kind: .prev, chrome: chrome, enabled: true)
+        drawKey("play", rect: nsRect(layout.play), kind: playing ? .pause : .play, chrome: chrome, play: true, enabled: true)
+        drawKey("next", rect: nsRect(layout.next), kind: .next, chrome: chrome, enabled: true)
+        drawProgressLine(in: nsRect(layout.progress), chrome: chrome, visible: true)
     }
 
     private func drawStrip(chrome: MiniChrome) {
@@ -173,14 +193,15 @@ final class MiniPlayerView: NSView {
         chrome.bone.setFill()
         body.fill()
         let pad: CGFloat = controller.mini.size == .small ? 6 : 8
-        let titleSize: CGFloat = controller.mini.size == .large ? 12 : (controller.mini.size == .medium ? 11 : 9)
+        let titleSize: CGFloat = controller.mini.size == .large ? 12 : (controller.mini.size == .medium ? 11 : 8)
         let keysW: CGFloat = controller.mini.size == .small ? 58 : 72
         let textW = body.width - pad * 2 - keysW
-        let title = StudioType.ellipsize(controller.displayTitle, maxWidth: textW, size: titleSize, weight: .medium)
-        StudioType.draw(title, at: NSPoint(x: body.minX + pad, y: controller.mini.size == .small ? 3 : 5), color: chrome.ink, size: titleSize, weight: .medium)
+        let title = StudioType.ellipsize(shownTitle, maxWidth: textW, size: titleSize, weight: .medium)
+        let titleY: CGFloat = controller.mini.size == .small ? 4 : 5
+        StudioType.draw(title, at: NSPoint(x: body.minX + pad, y: titleY), color: chrome.ink, size: titleSize, weight: .medium)
         if controller.mini.size != .small {
-            let artist = StudioType.ellipsize(artistLine, maxWidth: textW, size: titleSize - 2)
-            StudioType.draw(artist, at: NSPoint(x: body.minX + pad, y: 5 + titleSize + 1), color: chrome.muted, size: titleSize - 2)
+            let artist = StudioType.ellipsize(shownArtist, maxWidth: textW, size: max(8, titleSize - 2))
+            StudioType.draw(artist, at: NSPoint(x: body.minX + pad, y: 5 + titleSize + 1), color: chrome.muted, size: max(8, titleSize - 2))
         }
         let keyH: CGFloat = min(16, bounds.height - 10)
         let keyW: CGFloat = controller.mini.size == .small ? 16 : 20
@@ -201,21 +222,31 @@ final class MiniPlayerView: NSView {
         return controller.engine.state == .playing
     }
 
-    private var artistLine: String {
+    private var shownTitle: String {
+        if let demoTitle, !demoTitle.isEmpty { return demoTitle }
+        return controller.displayTitle
+    }
+
+    private var shownArtist: String {
+        if let demoArtist, !demoArtist.isEmpty { return demoArtist }
         if controller.showingCompanion, let companion = controller.companion {
             return companion.artist.isEmpty ? companion.source.label : companion.artist
         }
         return controller.displaySourceLine
     }
 
+    private func nsRect(_ rect: LogicalRect) -> NSRect {
+        NSRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+    }
+
     private enum Icon { case prev, play, pause, next }
 
-    private func drawTransportCluster(in rect: NSRect, chrome: MiniChrome, playSize: CGFloat, alpha: CGFloat) {
+    private func drawTransportCluster(chrome: MiniChrome, playSize: CGFloat, alpha: CGFloat) {
         let gap: CGFloat = playSize * 0.45
         let side = playSize * 0.78
         let total = side * 2 + playSize + gap * 2
-        let x = rect.midX - total / 2
-        let y = rect.midY - playSize / 2
+        let x = bounds.midX - total / 2
+        let y = bounds.height - 10 - playSize
         NSGraphicsContext.current?.saveGraphicsState()
         NSGraphicsContext.current?.cgContext.setAlpha(alpha)
         drawOverlayKey("prev", rect: NSRect(x: x, y: y + (playSize - side) / 2, width: side, height: side), kind: .prev, chrome: chrome)
@@ -239,11 +270,11 @@ final class MiniPlayerView: NSView {
             bg = pressed == id ? chrome.recessed : chrome.verm
             fg = pressed == id ? chrome.ink : chrome.bone
         } else if pressed == id || hovered == id {
-            bg = chrome.key
-            fg = chrome.ink
+            bg = NSColor(srgbRed: 235 / 255, green: 225 / 255, blue: 217 / 255, alpha: 1)
+            fg = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1)
         } else {
-            bg = chrome.bone.withAlphaComponent(0.92)
-            fg = chrome.ink
+            bg = NSColor(srgbRed: 235 / 255, green: 225 / 255, blue: 217 / 255, alpha: 0.94)
+            fg = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1)
         }
         fillRound(scaled, bg, radius: 2.5)
         strokeRound(scaled, play && enabled ? chrome.verm : chrome.rim, radius: 2.5, width: 1)
@@ -400,7 +431,7 @@ final class MiniPlayerView: NSView {
                 let side = playSize * 0.78
                 let total = side * 2 + playSize + gap * 2
                 let x = bounds.midX - total / 2
-                let y = bounds.midY - playSize / 2
+                let y = bounds.height - 10 - playSize
                 if NSRect(x: x, y: y + (playSize - side) / 2, width: side, height: side).insetBy(dx: -2, dy: -2).contains(pt) {
                     return "prev"
                 }
@@ -414,18 +445,11 @@ final class MiniPlayerView: NSView {
             if pt.y >= bounds.height - 8 { return "seek" }
             return nil
         case .deck:
-            let artSide = bounds.width
-            let strip = NSRect(x: 0, y: artSide + 1, width: bounds.width, height: bounds.height - artSide - 1)
-            let pad: CGFloat = controller.mini.size == .small ? 6 : 8
-            let keyH: CGFloat = controller.mini.size == .small ? 16 : 18
-            let keyW: CGFloat = controller.mini.size == .small ? 22 : 26
-            let keysY = strip.maxY - pad - keyH - 8
-            let totalW = keyW * 3 + 8
-            let keysX = (bounds.width - totalW) / 2
-            if NSRect(x: keysX, y: keysY, width: keyW, height: keyH).contains(pt) { return "prev" }
-            if NSRect(x: keysX + keyW + 4, y: keysY, width: keyW, height: keyH).contains(pt) { return "play" }
-            if NSRect(x: keysX + (keyW + 4) * 2, y: keysY, width: keyW, height: keyH).contains(pt) { return "next" }
-            if pt.y >= strip.maxY - 10 { return "seek" }
+            let layout = miniDeckLayout(size: controller.mini.size)
+            if nsRect(layout.previous).contains(pt) { return "prev" }
+            if nsRect(layout.play).contains(pt) { return "play" }
+            if nsRect(layout.next).contains(pt) { return "next" }
+            if pt.y >= CGFloat(layout.progress.y) - 6 { return "seek" }
             return nil
         case .strip:
             let pad: CGFloat = controller.mini.size == .small ? 6 : 8

@@ -86,9 +86,9 @@ public func miniWindowSize(layout: MiniLayout, size: MiniSize) -> (width: Double
     case (.tile, .small): return (96, 96)
     case (.tile, .medium): return (160, 160)
     case (.tile, .large): return (240, 240)
-    case (.deck, .small): return (96, 140)
-    case (.deck, .medium): return (160, 216)
-    case (.deck, .large): return (240, 308)
+    case (.deck, .small): return (96, 152)
+    case (.deck, .medium): return (160, 224)
+    case (.deck, .large): return (240, 316)
     case (.strip, .small): return (220, 28)
     case (.strip, .medium): return (320, 40)
     case (.strip, .large): return (420, 56)
@@ -296,4 +296,71 @@ func ytmUpgradeGoogleImageURL(_ raw: String) -> String {
 /// Hover overlay duration for Tile controls. Zero when Reduce Motion is on.
 public func miniHoverDuration(reduceMotion: Bool) -> Double {
     reduceMotion ? 0 : 0.18
+}
+
+/// Corner radius for a Mini window. About 7 pt at M, scaled for S and L.
+public func miniCornerRadius(size: MiniSize) -> Double {
+    switch size {
+    case .small: return 6
+    case .medium: return 7
+    case .large: return 8
+    }
+}
+
+/// Deck control-strip geometry in flipped Mini coordinates.
+public struct MiniDeckLayout: Equatable, Sendable {
+    public var strip: LogicalRect
+    public var title: LogicalRect?
+    public var artist: LogicalRect?
+    public var previous: LogicalRect
+    public var play: LogicalRect
+    public var next: LogicalRect
+    public var progress: LogicalRect
+}
+
+/// Lay out the Deck strip so title, keys, and progress never overlap.
+public func miniDeckLayout(size: MiniSize) -> MiniDeckLayout {
+    let window = miniWindowSize(layout: .deck, size: size)
+    let art = window.width
+    let strip = LogicalRect(x: 0, y: art + 1, width: window.width, height: window.height - art - 1)
+    let pad: Double = size == .small ? 6 : 8
+    let keyH: Double = size == .small ? 16 : 18
+    let keyW: Double = size == .small ? 22 : 26
+    let progress = LogicalRect(x: pad, y: strip.maxY - 5, width: strip.width - pad * 2, height: 2)
+    let keysY = progress.y - 6 - keyH
+    let totalW = keyW * 3 + 8
+    let keysX = (window.width - totalW) / 2
+    let previous = LogicalRect(x: keysX, y: keysY, width: keyW, height: keyH)
+    let play = LogicalRect(x: keysX + keyW + 4, y: keysY, width: keyW, height: keyH)
+    let next = LogicalRect(x: keysX + (keyW + 4) * 2, y: keysY, width: keyW, height: keyH)
+    if size == .small {
+        let title = LogicalRect(x: pad, y: strip.y + 6, width: strip.width - pad * 2, height: 12)
+        return MiniDeckLayout(
+            strip: strip,
+            title: title,
+            artist: nil,
+            previous: previous,
+            play: play,
+            next: next,
+            progress: progress
+        )
+    }
+    let titleH: Double = size == .large ? 14 : 13
+    let artistH: Double = size == .large ? 12 : 11
+    let title = LogicalRect(x: pad, y: strip.y + pad, width: strip.width - pad * 2, height: titleH)
+    let artist = LogicalRect(x: pad, y: title.maxY + 1, width: strip.width - pad * 2, height: artistH)
+    return MiniDeckLayout(
+        strip: strip,
+        title: title,
+        artist: artist,
+        previous: previous,
+        play: play,
+        next: next,
+        progress: progress
+    )
+}
+
+/// True when two logical rects share interior area.
+public func miniRectsOverlap(_ a: LogicalRect, _ b: LogicalRect) -> Bool {
+    a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY
 }

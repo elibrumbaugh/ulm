@@ -27,13 +27,13 @@ struct MiniChrome {
 
     static let charcoalPlate = MiniChrome(
         bone: ns(56, 52, 49),
-        ink: ns(235, 225, 217),
+        ink: ns(243, 241, 236),
         verm: ns(228, 60, 25),
-        rim: ns(88, 82, 76),
-        recessed: ns(42, 39, 37),
-        muted: ns(168, 158, 148),
-        key: ns(68, 63, 59),
-        overlay: NSColor(srgbRed: 28 / 255, green: 26 / 255, blue: 24 / 255, alpha: 0.74),
+        rim: ns(56, 56, 53),
+        recessed: ns(20, 20, 19),
+        muted: ns(158, 154, 146),
+        key: ns(38, 38, 36),
+        overlay: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.55),
         dark: true
     )
 

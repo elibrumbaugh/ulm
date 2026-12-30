@@ -79,7 +79,8 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).width, 96)
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .medium).width, 160)
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .large).width, 240)
-        XCTAssertEqual(miniWindowSize(layout: .deck, size: .medium).height, 216)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .small).height, 152)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .medium).height, 224)
         XCTAssertEqual(miniWindowSize(layout: .strip, size: .small).height, 28)
         XCTAssertEqual(miniArtRect(layout: .strip, size: .large).width, 56)
         XCTAssertEqual(miniArtPixelSide(layout: .tile, size: .medium, backingScale: 2), 320)
@@ -143,6 +144,30 @@ final class MiniPlayerTests: XCTestCase {
     func testHoverDurationRespectsReduceMotion() {
         XCTAssertEqual(miniHoverDuration(reduceMotion: false), 0.18, accuracy: 0.001)
         XCTAssertEqual(miniHoverDuration(reduceMotion: true), 0)
+    }
+
+    func testDeckStripKeepsTitleKeysAndProgressApart() {
+        for size in MiniSize.allCases {
+            let layout = miniDeckLayout(size: size)
+            XCTAssertFalse(miniRectsOverlap(layout.previous, layout.play))
+            XCTAssertFalse(miniRectsOverlap(layout.play, layout.next))
+            XCTAssertFalse(miniRectsOverlap(layout.previous, layout.progress))
+            XCTAssertFalse(miniRectsOverlap(layout.play, layout.progress))
+            if let title = layout.title {
+                XCTAssertFalse(miniRectsOverlap(title, layout.previous))
+                XCTAssertFalse(miniRectsOverlap(title, layout.play))
+                XCTAssertFalse(miniRectsOverlap(title, layout.next))
+                XCTAssertFalse(miniRectsOverlap(title, layout.progress))
+                XCTAssertLessThanOrEqual(title.maxY, layout.previous.y)
+            }
+            if let artist = layout.artist {
+                XCTAssertFalse(miniRectsOverlap(artist, layout.play))
+                XCTAssertLessThanOrEqual(artist.maxY, layout.previous.y)
+            }
+            XCTAssertEqual(miniCornerRadius(size: size), size == .small ? 6 : (size == .medium ? 7 : 8))
+        }
+        XCTAssertNil(miniDeckLayout(size: .small).artist)
+        XCTAssertNotNil(miniDeckLayout(size: .medium).artist)
     }
 
     func testSnapMiniWindowToScreenEdge() {

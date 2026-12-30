@@ -28,10 +28,11 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         panel.isMovableByWindowBackground = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.hasShadow = false
+        panel.hasShadow = true
         panel.animationBehavior = .none
         panel.acceptsMouseMovedEvents = true
         panel.contentView = chrome
+        chrome.applyCornerMask()
         super.init(window: panel)
         panel.delegate = self
         panel.setAccessibilityRole(.window)
@@ -55,7 +56,9 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         frame.size = newSize
         window.setFrame(frame, display: true)
         chrome.frame = NSRect(origin: .zero, size: newSize)
+        chrome.applyCornerMask()
         chrome.needsDisplay = true
+        window.invalidateShadow()
         persistOrigin()
     }
 
