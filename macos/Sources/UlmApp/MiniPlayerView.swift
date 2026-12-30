@@ -192,29 +192,19 @@ final class MiniPlayerView: NSView {
         let body = NSRect(x: artSide + 1, y: 0, width: bounds.width - artSide - 1, height: bounds.height)
         chrome.bone.setFill()
         body.fill()
-        let pad: CGFloat = controller.mini.size == .small ? 6 : 8
+        let layout = miniStripLayout(size: controller.mini.size)
         let titleSize: CGFloat = controller.mini.size == .large ? 12 : (controller.mini.size == .medium ? 11 : 8)
-        let keysW: CGFloat = controller.mini.size == .small ? 58 : 72
-        let textW = body.width - pad * 2 - keysW
-        let title = StudioType.ellipsize(shownTitle, maxWidth: textW, size: titleSize, weight: .medium)
+        let title = StudioType.ellipsize(shownTitle, maxWidth: CGFloat(layout.textWidth), size: titleSize, weight: .medium)
         let titleY: CGFloat = controller.mini.size == .small ? 4 : 5
-        StudioType.draw(title, at: NSPoint(x: body.minX + pad, y: titleY), color: chrome.ink, size: titleSize, weight: .medium)
+        StudioType.draw(title, at: NSPoint(x: CGFloat(layout.textX), y: titleY), color: chrome.ink, size: titleSize, weight: .medium)
         if controller.mini.size != .small {
-            let artist = StudioType.ellipsize(shownArtist, maxWidth: textW, size: max(8, titleSize - 2))
-            StudioType.draw(artist, at: NSPoint(x: body.minX + pad, y: 5 + titleSize + 1), color: chrome.muted, size: max(8, titleSize - 2))
+            let artist = StudioType.ellipsize(shownArtist, maxWidth: CGFloat(layout.textWidth), size: max(8, titleSize - 2))
+            StudioType.draw(artist, at: NSPoint(x: CGFloat(layout.textX), y: 5 + titleSize + 1), color: chrome.muted, size: max(8, titleSize - 2))
         }
-        let keyH: CGFloat = min(16, bounds.height - 10)
-        let keyW: CGFloat = controller.mini.size == .small ? 16 : 20
-        let keysY = (bounds.height - keyH) / 2 - 1
-        let keysX = bounds.maxX - pad - keyW * 3 - 6
-        drawKey("prev", rect: NSRect(x: keysX, y: keysY, width: keyW, height: keyH), kind: .prev, chrome: chrome, enabled: true)
-        drawKey("play", rect: NSRect(x: keysX + keyW + 3, y: keysY, width: keyW, height: keyH), kind: playing ? .pause : .play, chrome: chrome, play: true, enabled: true)
-        drawKey("next", rect: NSRect(x: keysX + (keyW + 3) * 2, y: keysY, width: keyW, height: keyH), kind: .next, chrome: chrome, enabled: true)
-        drawProgressLine(
-            in: NSRect(x: body.minX + pad, y: bounds.height - 4, width: textW, height: 2),
-            chrome: chrome,
-            visible: true
-        )
+        drawKey("prev", rect: nsRect(layout.previous), kind: .prev, chrome: chrome, enabled: true)
+        drawKey("play", rect: nsRect(layout.play), kind: playing ? .pause : .play, chrome: chrome, play: true, enabled: true)
+        drawKey("next", rect: nsRect(layout.next), kind: .next, chrome: chrome, enabled: true)
+        drawProgressLine(in: nsRect(layout.progress), chrome: chrome, visible: true)
     }
 
     private var playing: Bool {
@@ -452,15 +442,13 @@ final class MiniPlayerView: NSView {
             if pt.y >= CGFloat(layout.progress.y) - 6 { return "seek" }
             return nil
         case .strip:
-            let pad: CGFloat = controller.mini.size == .small ? 6 : 8
-            let keyH: CGFloat = min(16, bounds.height - 10)
-            let keyW: CGFloat = controller.mini.size == .small ? 16 : 20
-            let keysY = (bounds.height - keyH) / 2 - 1
-            let keysX = bounds.maxX - pad - keyW * 3 - 6
-            if NSRect(x: keysX, y: keysY, width: keyW, height: keyH).contains(pt) { return "prev" }
-            if NSRect(x: keysX + keyW + 3, y: keysY, width: keyW, height: keyH).contains(pt) { return "play" }
-            if NSRect(x: keysX + (keyW + 3) * 2, y: keysY, width: keyW, height: keyH).contains(pt) { return "next" }
-            if pt.y >= bounds.height - 8, pt.x > bounds.height { return "seek" }
+            let layout = miniStripLayout(size: controller.mini.size)
+            if nsRect(layout.previous).contains(pt) { return "prev" }
+            if nsRect(layout.play).contains(pt) { return "play" }
+            if nsRect(layout.next).contains(pt) { return "next" }
+            if pt.y >= bounds.height - 8, pt.x >= CGFloat(layout.progress.x), pt.x <= CGFloat(layout.progress.maxX) {
+                return "seek"
+            }
             return nil
         }
     }
@@ -474,14 +462,11 @@ final class MiniPlayerView: NSView {
         case .tile:
             t = min(max(pt.x / max(bounds.width, 1), 0), 1)
         case .deck:
-            let pad: CGFloat = controller.mini.size == .small ? 6 : 8
-            t = min(max((pt.x - pad) / max(bounds.width - pad * 2, 1), 0), 1)
+            let progress = miniDeckLayout(size: controller.mini.size).progress
+            t = min(max((Double(pt.x) - progress.x) / max(progress.width, 1), 0), 1)
         case .strip:
-            let pad: CGFloat = controller.mini.size == .small ? 6 : 8
-            let artSide = bounds.height
-            let keysW: CGFloat = controller.mini.size == .small ? 58 : 72
-            let textW = bounds.width - artSide - 1 - pad * 2 - keysW
-            t = min(max((pt.x - artSide - 1 - pad) / max(textW, 1), 0), 1)
+            let progress = miniStripLayout(size: controller.mini.size).progress
+            t = min(max((Double(pt.x) - progress.x) / max(progress.width, 1), 0), 1)
         }
         if controller.showingCompanion {
             controller.seekCompanion(to: duration * Double(t), force: true)

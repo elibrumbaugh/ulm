@@ -79,8 +79,9 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).width, 96)
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .medium).width, 160)
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .large).width, 240)
-        XCTAssertEqual(miniWindowSize(layout: .deck, size: .small).height, 152)
-        XCTAssertEqual(miniWindowSize(layout: .deck, size: .medium).height, 224)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .small).height, 159)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .medium).height, 241)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .large).height, 327)
         XCTAssertEqual(miniWindowSize(layout: .strip, size: .small).height, 28)
         XCTAssertEqual(miniArtRect(layout: .strip, size: .large).width, 56)
         XCTAssertEqual(miniArtPixelSide(layout: .tile, size: .medium, backingScale: 2), 320)
@@ -163,8 +164,20 @@ final class MiniPlayerTests: XCTestCase {
             if let artist = layout.artist {
                 XCTAssertFalse(miniRectsOverlap(artist, layout.play))
                 XCTAssertLessThanOrEqual(artist.maxY, layout.previous.y)
+                XCTAssertLessThanOrEqual(layout.previous.y - artist.maxY, 8)
+            } else if let title = layout.title {
+                XCTAssertLessThanOrEqual(layout.previous.y - title.maxY, 8)
             }
+            XCTAssertEqual(layout.previous.x, layout.title?.x)
+            XCTAssertEqual(layout.progress.x, layout.title?.x)
+            XCTAssertEqual(layout.progress.maxX, layout.strip.maxX - 8)
+            XCTAssertEqual(layout.progress.y - layout.previous.maxY, 8)
             XCTAssertEqual(miniCornerRadius(size: size), size == .small ? 6 : (size == .medium ? 7 : 8))
+
+            let strip = miniStripLayout(size: size)
+            XCTAssertEqual(strip.progress.x, strip.textX)
+            XCTAssertEqual(strip.progress.maxX, strip.previous.x - 8, accuracy: 0.001)
+            XCTAssertEqual(strip.progress.width, strip.textWidth)
         }
         XCTAssertNil(miniDeckLayout(size: .small).artist)
         XCTAssertNotNil(miniDeckLayout(size: .medium).artist)

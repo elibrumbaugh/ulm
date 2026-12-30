@@ -86,9 +86,9 @@ public func miniWindowSize(layout: MiniLayout, size: MiniSize) -> (width: Double
     case (.tile, .small): return (96, 96)
     case (.tile, .medium): return (160, 160)
     case (.tile, .large): return (240, 240)
-    case (.deck, .small): return (96, 152)
-    case (.deck, .medium): return (160, 224)
-    case (.deck, .large): return (240, 316)
+    case (.deck, .small): return (96, 159)
+    case (.deck, .medium): return (160, 241)
+    case (.deck, .large): return (240, 327)
     case (.strip, .small): return (220, 28)
     case (.strip, .medium): return (320, 40)
     case (.strip, .large): return (420, 56)
@@ -318,37 +318,28 @@ public struct MiniDeckLayout: Equatable, Sendable {
     public var progress: LogicalRect
 }
 
-/// Lay out the Deck strip so title, keys, and progress never overlap.
+/// Lay out the Deck strip so title, keys, and progress share one leading edge.
 public func miniDeckLayout(size: MiniSize) -> MiniDeckLayout {
     let window = miniWindowSize(layout: .deck, size: size)
     let art = window.width
     let strip = LogicalRect(x: 0, y: art + 1, width: window.width, height: window.height - art - 1)
-    let pad: Double = size == .small ? 6 : 8
+    let pad: Double = 8
     let keyH: Double = size == .small ? 16 : 18
     let keyW: Double = size == .small ? 22 : 26
-    let progress = LogicalRect(x: pad, y: strip.maxY - 5, width: strip.width - pad * 2, height: 2)
-    let keysY = progress.y - 6 - keyH
-    let totalW = keyW * 3 + 8
-    let keysX = (window.width - totalW) / 2
-    let previous = LogicalRect(x: keysX, y: keysY, width: keyW, height: keyH)
-    let play = LogicalRect(x: keysX + keyW + 4, y: keysY, width: keyW, height: keyH)
-    let next = LogicalRect(x: keysX + (keyW + 4) * 2, y: keysY, width: keyW, height: keyH)
-    if size == .small {
-        let title = LogicalRect(x: pad, y: strip.y + 6, width: strip.width - pad * 2, height: 12)
-        return MiniDeckLayout(
-            strip: strip,
-            title: title,
-            artist: nil,
-            previous: previous,
-            play: play,
-            next: next,
-            progress: progress
-        )
-    }
-    let titleH: Double = size == .large ? 14 : 13
-    let artistH: Double = size == .large ? 12 : 11
+    let keyGap: Double = 4
+    let titleH: Double = size == .large ? 16 : (size == .medium ? 14 : 12)
+    let artistH: Double = size == .large ? 14 : 12
+    let titleArtistGap: Double = size == .large ? 4 : 2
     let title = LogicalRect(x: pad, y: strip.y + pad, width: strip.width - pad * 2, height: titleH)
-    let artist = LogicalRect(x: pad, y: title.maxY + 1, width: strip.width - pad * 2, height: artistH)
+    let artist: LogicalRect? = size == .small
+        ? nil
+        : LogicalRect(x: pad, y: title.maxY + titleArtistGap, width: strip.width - pad * 2, height: artistH)
+    let infoBottom = artist?.maxY ?? title.maxY
+    let keysY = infoBottom + pad
+    let previous = LogicalRect(x: pad, y: keysY, width: keyW, height: keyH)
+    let play = LogicalRect(x: pad + keyW + keyGap, y: keysY, width: keyW, height: keyH)
+    let next = LogicalRect(x: pad + (keyW + keyGap) * 2, y: keysY, width: keyW, height: keyH)
+    let progress = LogicalRect(x: pad, y: keysY + keyH + pad, width: strip.width - pad * 2, height: 2)
     return MiniDeckLayout(
         strip: strip,
         title: title,
@@ -357,6 +348,37 @@ public func miniDeckLayout(size: MiniSize) -> MiniDeckLayout {
         play: play,
         next: next,
         progress: progress
+    )
+}
+
+/// Strip geometry. Progress runs from the text edge to 8 pt before the keys.
+public struct MiniStripLayout: Equatable, Sendable {
+    public var textX: Double
+    public var textWidth: Double
+    public var previous: LogicalRect
+    public var play: LogicalRect
+    public var next: LogicalRect
+    public var progress: LogicalRect
+}
+
+public func miniStripLayout(size: MiniSize) -> MiniStripLayout {
+    let window = miniWindowSize(layout: .strip, size: size)
+    let pad: Double = 8
+    let keyH: Double = min(16, window.height - 10)
+    let keyW: Double = size == .small ? 16 : 20
+    let keyGap: Double = 4
+    let keysWidth = keyW * 3 + keyGap * 2
+    let keysX = window.width - pad - keysWidth
+    let keysY = (window.height - keyH) / 2 - 1
+    let textX = window.height + 1 + pad
+    let textWidth = max(keysX - pad - textX, 8)
+    return MiniStripLayout(
+        textX: textX,
+        textWidth: textWidth,
+        previous: LogicalRect(x: keysX, y: keysY, width: keyW, height: keyH),
+        play: LogicalRect(x: keysX + keyW + keyGap, y: keysY, width: keyW, height: keyH),
+        next: LogicalRect(x: keysX + (keyW + keyGap) * 2, y: keysY, width: keyW, height: keyH),
+        progress: LogicalRect(x: textX, y: window.height - 4, width: textWidth, height: 2)
     )
 }
 
