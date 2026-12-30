@@ -6,7 +6,6 @@
   --well: #141414;
   --well-ink: #ebe1d9;
   --well-muted: #b7b1a8;
-  --ok: #2f7d57;
 }
 
 * {
@@ -79,8 +78,8 @@ body {
 }
 
 .status[data-state="connected"] .dot {
-  border-color: var(--ok);
-  background: var(--ok);
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .status[data-state="offline"] .dot,
