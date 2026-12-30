@@ -122,6 +122,12 @@ I set the product direction, the design, and the quality bar. I directed AI codi
 
 Download the latest disk image from [GitHub Releases](https://github.com/elibrumbaugh/ulm/releases). Open `Ulm-<version>-macOS-arm64.dmg` and drag Ulm to Applications. The DMG and the matching zip are Developer ID signed and notarized, so the app opens without Gatekeeper warnings. Ulm needs macOS 14 or later on Apple silicon.
 
+Or install with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask elibrumbaugh/ulm/ulm
+```
+
 To build from source you need macOS 14 or later, the Xcode command line tools, and a current stable Rust toolchain.
 
 ```bash
