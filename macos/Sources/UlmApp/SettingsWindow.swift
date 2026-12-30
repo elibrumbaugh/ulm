@@ -28,6 +28,20 @@ struct SettingsView: View {
                         .onChange(of: model.menuBar) { _, value in
                             model.applyMenuBar(value)
                         }
+                    Toggle("Show song title in menu bar", isOn: $model.menuBarTitle)
+                        .disabled(!model.menuBar)
+                        .onChange(of: model.menuBarTitle) { _, value in
+                            model.applyMenuBarTitle(value)
+                        }
+                    Picker("Title style", selection: $model.menuBarTitleStyle) {
+                        Text("Title").tag(MenuBarTitleStyle.title.rawValue)
+                        Text("Artist – Title").tag(MenuBarTitleStyle.artistTitle.rawValue)
+                        Text("Title – Artist").tag(MenuBarTitleStyle.titleArtist.rawValue)
+                    }
+                    .disabled(!model.menuBar || !model.menuBarTitle)
+                    .onChange(of: model.menuBarTitleStyle) { _, value in
+                        model.applyMenuBarTitleStyle(value)
+                    }
                     Toggle("Auto-hide EQ during companion playback", isOn: $model.autoHideEq)
                         .onChange(of: model.autoHideEq) { _, value in
                             model.applyAutoHideEq(value)
@@ -216,6 +230,8 @@ final class SettingsModel: ObservableObject {
     @Published var usesDarkChrome: Bool
     @Published var alwaysOnTop: Bool
     @Published var menuBar: Bool
+    @Published var menuBarTitle: Bool
+    @Published var menuBarTitleStyle: String
     @Published var autoHideEq: Bool
     @Published var globalHotkeys: Bool
     @Published var ytmBridgeNote: String
@@ -261,6 +277,8 @@ final class SettingsModel: ObservableObject {
         usesDarkChrome = player.settingsUsesDarkChrome
         alwaysOnTop = player.alwaysOnTop
         menuBar = player.menuBarEnabled
+        menuBarTitle = player.menuBarTitleEnabled
+        menuBarTitleStyle = player.menuBarTitleStyle.rawValue
         autoHideEq = player.autoHideEqInCompanion
         globalHotkeys = player.globalHotkeysEnabled
         ytmBridgeNote = player.ytmBridgeNote
@@ -307,6 +325,8 @@ final class SettingsModel: ObservableObject {
         usesDarkChrome = player.settingsUsesDarkChrome
         alwaysOnTop = player.alwaysOnTop
         menuBar = player.menuBarEnabled
+        menuBarTitle = player.menuBarTitleEnabled
+        menuBarTitleStyle = player.menuBarTitleStyle.rawValue
         autoHideEq = player.autoHideEqInCompanion
         globalHotkeys = player.globalHotkeysEnabled
         ytmBridgeNote = player.ytmBridgeNote
@@ -344,6 +364,17 @@ final class SettingsModel: ObservableObject {
 
     func applyMenuBar(_ value: Bool) {
         player?.setMenuBar(value)
+        reload()
+    }
+
+    func applyMenuBarTitle(_ value: Bool) {
+        player?.setMenuBarTitle(value)
+        reload()
+    }
+
+    func applyMenuBarTitleStyle(_ value: String) {
+        guard let style = MenuBarTitleStyle(rawValue: value) else { return }
+        player?.setMenuBarTitleStyle(style)
         reload()
     }
 

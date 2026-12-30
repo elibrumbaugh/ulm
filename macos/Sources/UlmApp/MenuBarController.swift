@@ -1,15 +1,58 @@
 import AppKit
+import UlmCore
 
-/// Optional menu-bar extra with transport and window commands.
-final class MenuBarController: NSObject {
+/// Snapshot of playback the status item needs to draw itself and its menu.
+struct MenuBarNowPlaying: Equatable {
+    var title: String
+    var artist: String
+    var sourceLabel: String
+    var hasTrack: Bool
+    var playing: Bool
+    var paused: Bool
+    var liked: Bool
+    var playEnabled: Bool
+    var nextEnabled: Bool
+    var previousEnabled: Bool
+    var likeEnabled: Bool
+    var likeTooltip: String?
+}
+
+/// Optional menu-bar extra with the current song, transport, and window commands.
+final class MenuBarController: NSObject, NSMenuDelegate {
+    /// Reserved width of the song text. Matches `menuBarTitleMaxWidthPoints`.
+    static let titleMaxWidth: CGFloat = CGFloat(menuBarTitleMaxWidthPoints)
+    /// Icon slot plus a hair of padding before the title.
+    static let iconSlotWidth: CGFloat = 22
+    static let titleLeadingGap: CGFloat = 4
+    /// Fixed length while a title is visible, so track changes do not reflow the menu bar.
+    static var titledItemLength: CGFloat { iconSlotWidth + titleLeadingGap + titleMaxWidth }
+
     private var item: NSStatusItem?
+    private var nowPlaying = MenuBarNowPlaying(
+        title: "",
+        artist: "",
+        sourceLabel: "Local",
+        hasTrack: false,
+        playing: false,
+        paused: false,
+        liked: false,
+        playEnabled: true,
+        nextEnabled: true,
+        previousEnabled: true,
+        likeEnabled: false,
+        likeTooltip: companionLikeUnavailableTooltip
+    )
+    private var showTitle = false
+    private var titleStyle: MenuBarTitleStyle = .title
+    private var menuIsOpen = false
+
     var onPlayPause: (() -> Void)?
     var onNext: (() -> Void)?
     var onPrevious: (() -> Void)?
-    var onToggleVisible: (() -> Void)?
-    var onAlwaysOnTop: (() -> Void)?
+    var onLike: (() -> Void)?
+    var onShowUlm: (() -> Void)?
     var onSettings: (() -> Void)?
-    var alwaysOnTop = false
+    var onQuit: (() -> Void)?
 
     func setEnabled(_ enabled: Bool) {
         if enabled {
@@ -19,16 +62,32 @@ final class MenuBarController: NSObject {
         }
     }
 
+    func sync(
+        nowPlaying: MenuBarNowPlaying,
+        showTitle: Bool,
+        style: MenuBarTitleStyle
+    ) {
+        let titleChanged = self.showTitle != showTitle || self.titleStyle != style
+        let playbackChanged = self.nowPlaying != nowPlaying
+        guard titleChanged || playbackChanged else { return }
+        self.nowPlaying = nowPlaying
+        self.showTitle = showTitle
+        self.titleStyle = style
+        applyButton()
+        if !menuIsOpen {
+            rebuildMenu()
+        }
+    }
+
     private func install() {
         if item != nil { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = Self.templateIcon()
         item.button?.image?.isTemplate = true
-        item.button?.target = self
-        item.button?.action = #selector(toggleVisible)
-        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        item.menu = nil
+        item.button?.imagePosition = .imageOnly
+        item.button?.font = NSFont.menuBarFont(ofSize: 0)
         self.item = item
+        applyButton()
         rebuildMenu()
     }
 
@@ -39,33 +98,137 @@ final class MenuBarController: NSObject {
         item = nil
     }
 
-    func rebuildMenu() {
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Play / Pause", action: #selector(playPause), keyEquivalent: "")
-        menu.addItem(withTitle: "Next", action: #selector(next), keyEquivalent: "")
-        menu.addItem(withTitle: "Previous", action: #selector(previous), keyEquivalent: "")
-        menu.addItem(NSMenuItem.separator())
-        let always = NSMenuItem(title: "Always on Top", action: #selector(toggleAlwaysOnTop), keyEquivalent: "")
-        always.state = alwaysOnTop ? .on : .off
-        menu.addItem(always)
-        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
-        menu.items.forEach { $0.target = self }
-        item?.menu = menu
+    private func applyButton() {
+        guard let item, let button = item.button else { return }
+        button.image = Self.templateIcon()
+        button.image?.isTemplate = true
+        button.font = NSFont.menuBarFont(ofSize: 0)
+        button.lineBreakMode = .byTruncatingTail
+        button.imageHugsTitle = true
+
+        let text = visibleTitle()
+        if text.isEmpty {
+            button.imagePosition = .imageOnly
+            button.title = ""
+            button.attributedTitle = NSAttributedString(string: "")
+            item.length = NSStatusItem.squareLength
+            button.toolTip = "Ulm"
+        } else {
+            button.imagePosition = .imageLeading
+            let color: NSColor = nowPlaying.paused ? .secondaryLabelColor : .labelColor
+            button.attributedTitle = NSAttributedString(
+                string: text,
+                attributes: [
+                    .font: NSFont.menuBarFont(ofSize: 0),
+                    .foregroundColor: color,
+                ]
+            )
+            item.length = Self.titledItemLength
+            button.toolTip = menuBarNowPlayingLine(
+                title: nowPlaying.title,
+                artist: nowPlaying.artist,
+                source: nowPlaying.sourceLabel
+            )
+        }
     }
 
-    @objc private func toggleVisible() {
-        if NSApp.currentEvent?.type == .rightMouseUp {
-            item?.menu?.popUp(positioning: nil, at: NSPoint(x: 0, y: item?.button?.bounds.height ?? 0), in: item?.button)
-            return
+    private func visibleTitle() -> String {
+        guard showTitle else { return "" }
+        return menuBarDisplayTitle(
+            hasCurrentTrack: nowPlaying.hasTrack,
+            title: nowPlaying.title,
+            artist: nowPlaying.artist,
+            style: titleStyle,
+            maxWidth: menuBarTitleMaxWidthPoints,
+            measure: Self.measureTitle
+        )
+    }
+
+    static func measureTitle(_ text: String) -> Double {
+        let font = NSFont.menuBarFont(ofSize: 0)
+        let size = (text as NSString).size(withAttributes: [.font: font])
+        return Double(size.width)
+    }
+
+    func rebuildMenu() {
+        item?.menu = makeMenu()
+    }
+
+    func makeMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false
+
+        let headerTitle: String
+        if nowPlaying.hasTrack {
+            headerTitle = menuBarNowPlayingLine(
+                title: nowPlaying.title,
+                artist: nowPlaying.artist,
+                source: nowPlaying.sourceLabel
+            )
+        } else {
+            headerTitle = "Nothing playing"
         }
-        onToggleVisible?()
+        let header = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(NSMenuItem.separator())
+
+        let playTitle = nowPlaying.playing ? "Pause" : "Play"
+        menu.addItem(Self.command(playTitle, action: #selector(playPause), enabled: nowPlaying.playEnabled, target: self))
+        menu.addItem(Self.command("Next", action: #selector(next), enabled: nowPlaying.nextEnabled, target: self))
+        menu.addItem(Self.command("Previous", action: #selector(previous), enabled: nowPlaying.previousEnabled, target: self))
+        let likeTitle = nowPlaying.liked ? "Unlike" : "Like"
+        let like = Self.command(likeTitle, action: #selector(like), enabled: nowPlaying.likeEnabled, target: self)
+        like.toolTip = nowPlaying.likeEnabled ? nil : (nowPlaying.likeTooltip ?? companionLikeUnavailableTooltip)
+        menu.addItem(like)
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(Self.command("Show Ulm", action: #selector(showUlm), enabled: true, target: self))
+        menu.addItem(Self.command("Settings…", action: #selector(openSettings), enabled: true, target: self, keyEquivalent: ","))
+        menu.addItem(Self.command("Quit Ulm", action: #selector(quit), enabled: true, target: self, keyEquivalent: "q"))
+        return menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menuIsOpen = true
+        menuNeedsUpdate(menu)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuIsOpen = false
+        rebuildMenu()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let fresh = makeMenu()
+        menu.removeAllItems()
+        for item in fresh.items {
+            fresh.removeItem(item)
+            menu.addItem(item)
+        }
+        menu.autoenablesItems = false
+    }
+
+    private static func command(
+        _ title: String,
+        action: Selector,
+        enabled: Bool,
+        target: AnyObject,
+        keyEquivalent: String = ""
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+        item.target = target
+        item.isEnabled = enabled
+        return item
     }
 
     @objc private func playPause() { onPlayPause?() }
     @objc private func next() { onNext?() }
     @objc private func previous() { onPrevious?() }
-    @objc private func toggleAlwaysOnTop() { onAlwaysOnTop?() }
+    @objc private func like() { onLike?() }
+    @objc private func showUlm() { onShowUlm?() }
     @objc private func openSettings() { onSettings?() }
+    @objc private func quit() { onQuit?() }
 
     /// Monochrome Ulm mark: a top-right dot and a small speaker grille.
     static func templateIcon() -> NSImage {

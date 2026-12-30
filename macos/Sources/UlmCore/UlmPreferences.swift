@@ -12,6 +12,8 @@ public enum UlmPreferences {
     public static let autoHideEqKey = "ulm.autoHideEqCompanion"
     public static let globalHotkeysKey = "ulm.globalHotkeys"
     public static let menuBarKey = "ulm.menuBar"
+    public static let menuBarTitleKey = "ulm.menuBarTitle"
+    public static let menuBarTitleStyleKey = "ulm.menuBarTitleStyle"
 
     public static let snapshotSuiteName = "ulm.snapshot"
 

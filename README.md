@@ -46,6 +46,8 @@ The repository does not bundle classic skins, third-party skins, or commercial p
 
 Every transport action has a key. Pointer support is additive. The shortcut list is in [Keyboard shortcuts](#keyboard-shortcuts).
 
+On macOS, Settings can show the Ulm icon in the menu bar, and optionally the current song. The title uses the system menu-bar font, stays within 220 pt, and does not scroll. Click the extra for Play, Next, Previous, Like, Show Ulm, Settings, and Quit.
+
 ### Spotify and YouTube Music companion mode
 
 When local playback is stopped and “Follow Spotify & YouTube Music when idle” is on, Ulm mirrors Now Playing from apps that are already open. It does not launch those apps. Local playback takes the readout back immediately.
@@ -72,6 +74,7 @@ macOS proofs:
 - [`docs/renders/macos/eq-2x.png`](docs/renders/macos/eq-2x.png)
 - [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
 - [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
+- [`docs/renders/macos/menubar-title.png`](docs/renders/macos/menubar-title.png)
 - [`docs/renders/macos/companion-spotify-2x.png`](docs/renders/macos/companion-spotify-2x.png)
 - [`docs/renders/macos/dmg-preview.png`](docs/renders/macos/dmg-preview.png)
 - [`docs/renders/macos/dmg-folder-icon.png`](docs/renders/macos/dmg-folder-icon.png)

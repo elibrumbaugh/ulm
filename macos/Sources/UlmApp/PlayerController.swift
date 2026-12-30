@@ -56,6 +56,8 @@ final class PlayerController {
     var preferredSource: PreferredCompanionSource
     var globalHotkeysEnabled: Bool
     var menuBarEnabled: Bool
+    var menuBarTitleEnabled: Bool
+    var menuBarTitleStyle: MenuBarTitleStyle
     var onEqAutoHide: ((Bool) -> Void)?
     var mainShaded = false
     var eqShaded = false
@@ -108,7 +110,9 @@ final class PlayerController {
             autoHideEqInCompanion = false
             preferredSource = .auto
             globalHotkeysEnabled = false
-            menuBarEnabled = false
+            menuBarEnabled = true
+            menuBarTitleEnabled = true
+            menuBarTitleStyle = .artistTitle
         } else {
             let storedScale = defaults.object(forKey: UlmPreferences.scaleKey) as? Double
             let visibleWidth = Double(NSScreen.main?.visibleFrame.width ?? 0)
@@ -145,6 +149,13 @@ final class PlayerController {
                 globalHotkeysEnabled = defaults.bool(forKey: UlmPreferences.globalHotkeysKey)
             }
             menuBarEnabled = defaults.bool(forKey: UlmPreferences.menuBarKey)
+            menuBarTitleEnabled = defaults.bool(forKey: UlmPreferences.menuBarTitleKey)
+            if let raw = defaults.string(forKey: UlmPreferences.menuBarTitleStyleKey),
+               let stored = MenuBarTitleStyle(rawValue: raw) {
+                menuBarTitleStyle = stored
+            } else {
+                menuBarTitleStyle = .title
+            }
             ytmBridge.start()
         }
     }
@@ -240,6 +251,42 @@ final class PlayerController {
             return companion.title
         }
         return model.currentTitle
+    }
+
+    var displayArtist: String {
+        if showingCompanion, let companion {
+            return companion.artist
+        }
+        return engine.artist
+    }
+
+    /// True when a local or companion track is current, including pause.
+    var menuBarHasTrack: Bool {
+        if showingCompanion {
+            guard let companion else { return false }
+            let title = companion.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let artist = companion.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !title.isEmpty || !artist.isEmpty
+        }
+        return engine.state == .playing || engine.state == .paused
+    }
+
+    var menuBarIsPlaying: Bool {
+        if showingCompanion {
+            return companion?.playing ?? false
+        }
+        return engine.state == .playing
+    }
+
+    var menuBarIsPaused: Bool {
+        menuBarHasTrack && !menuBarIsPlaying
+    }
+
+    var menuBarSourceLabel: String {
+        if showingCompanion, let companion {
+            return companion.source == .youtubeMusic ? "YouTube Music" : "Spotify"
+        }
+        return "Local"
     }
 
     var displayPosition: Double? {
@@ -467,6 +514,22 @@ final class PlayerController {
         menuBarEnabled = enabled
         if !snapshotLocked {
             UlmPreferences.store.set(enabled, forKey: UlmPreferences.menuBarKey)
+        }
+        refresh()
+    }
+
+    func setMenuBarTitle(_ enabled: Bool) {
+        menuBarTitleEnabled = enabled
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.menuBarTitleKey)
+        }
+        refresh()
+    }
+
+    func setMenuBarTitleStyle(_ style: MenuBarTitleStyle) {
+        menuBarTitleStyle = style
+        if !snapshotLocked {
+            UlmPreferences.store.set(style.rawValue, forKey: UlmPreferences.menuBarTitleStyleKey)
         }
         refresh()
     }
