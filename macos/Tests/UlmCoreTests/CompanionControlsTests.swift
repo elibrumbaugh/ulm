@@ -48,6 +48,10 @@ final class CompanionControlsTests: XCTestCase {
         XCTAssertFalse(matrix.playlistRemove.enabled)
         XCTAssertFalse(matrix.playlistClear.enabled)
         XCTAssertEqual(matrix.playlistAdd.tooltip, companionPlaylistEditTooltip)
+        XCTAssertEqual(
+            companionPlaylistEditTooltip,
+            "Playlist editing is for local files; YouTube Music/Spotify lists are read-only."
+        )
         XCTAssertTrue(matrix.stop.enabled)
         XCTAssertTrue(matrix.visualizer.enabled)
         XCTAssertTrue(matrix.like.enabled)

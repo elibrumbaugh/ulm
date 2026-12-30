@@ -149,6 +149,8 @@ class CompactChromeView: NSView {
             hovered = next
             applyTooltip(for: next)
             needsDisplay = true
+        } else if next != nil {
+            applyTooltip(for: next)
         }
     }
 
@@ -241,8 +243,8 @@ class CompactChromeView: NSView {
         let bg: NSColor
         let fg: NSColor
         if !enabled {
-            bg = studio ? p.key : p.panel
-            fg = p.tertiary
+            bg = p.panel
+            fg = disabledKeyInk(on: p.panel, ink: p.ink)
         } else if play {
             bg = pressedNow ? p.pressed : p.accent
             fg = pressedNow ? p.ink : p.canvas
@@ -260,14 +262,31 @@ class CompactChromeView: NSView {
             fg = p.ink
         }
         if studio {
-            fillRound(scaled, bg, radius: radius)
-            strokeRound(scaled, enabled ? (play ? p.accent : (active ? p.ink : p.keyLine)) : p.keyLine, radius: radius, width: hairline())
+            if enabled {
+                fillRound(scaled, bg, radius: radius)
+                strokeRound(scaled, play ? p.accent : (active ? p.ink : p.keyLine), radius: radius, width: hairline())
+            }
             StudioType.drawCentered(label, in: scaled, color: fg, size: S(6.5), weight: .medium, digits: false)
         } else {
-            fill(scaled, bg)
-            stroke(scaled, enabled ? p.ink : p.muted)
+            if enabled {
+                fill(scaled, bg)
+                stroke(scaled, p.ink)
+            }
             PixelFont.draw(label, at: NSPoint(x: scaled.minX + 2, y: scaled.minY + 1), color: fg, size: 7)
         }
+    }
+
+    /// Disabled labels sit about 38% of the way from the deck toward ink.
+    func disabledKeyInk(on background: NSColor, ink: NSColor) -> NSColor {
+        let bg = background.usingColorSpace(.sRGB) ?? background
+        let fg = ink.usingColorSpace(.sRGB) ?? ink
+        let t: CGFloat = 0.38
+        return NSColor(
+            srgbRed: bg.redComponent + (fg.redComponent - bg.redComponent) * t,
+            green: bg.greenComponent + (fg.greenComponent - bg.greenComponent) * t,
+            blue: bg.blueComponent + (fg.blueComponent - bg.blueComponent) * t,
+            alpha: 1
+        )
     }
 
     func applyTooltip(for id: String?) {
@@ -355,6 +374,19 @@ final class MainPlayerView: CompactChromeView {
         let rpt = controller.displayRepeatMode == .one ? "R1" : "RPT"
         drawKey("repeat", rect: NSRect(x: 116, y: 97, width: 32, height: 13), label: rpt, active: controller.displayRepeatMode != .off && matrix.repeat.enabled, enabled: matrix.repeat.enabled)
         drawKey("open", rect: NSRect(x: 223, y: 97, width: 44, height: 13), label: "OPEN", active: false)
+    }
+
+    private func mainControlEnabled(_ id: String) -> Bool {
+        let matrix = controller.controlMatrix
+        switch id {
+        case "eqwin": return matrix.equalizer.enabled
+        case "shuffle": return matrix.shuffle.enabled
+        case "repeat": return matrix.repeat.enabled
+        case "seek": return matrix.seek.enabled
+        case "volume": return matrix.volume.enabled
+        case "like": return matrix.like.enabled
+        default: return true
+        }
     }
 
     override func tooltip(for id: String?) -> String? {
@@ -736,7 +768,13 @@ final class MainPlayerView: CompactChromeView {
             return
         }
         if controller.mainShaded { return }
-        pressed = hitTarget(pt)
+        let target = hitTarget(pt)
+        if let target, !mainControlEnabled(target) {
+            pressed = nil
+            needsDisplay = true
+            return
+        }
+        pressed = target
         needsDisplay = true
         if pressed == "seek", controller.companionSeekEnabled {
             if controller.showingCompanion { controller.beginCompanionSeekDrag() }

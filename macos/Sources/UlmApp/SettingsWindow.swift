@@ -170,7 +170,7 @@ struct SettingsView: View {
             Text("Ulm")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(model.ink)
-            Text("Compact local player")
+            Text("Compact music player")
                 .font(.system(size: 12))
                 .foregroundStyle(model.tertiary)
         }

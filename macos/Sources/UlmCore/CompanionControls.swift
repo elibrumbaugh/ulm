@@ -141,7 +141,7 @@ public struct CompanionControlMatrix: Equatable, Sendable {
 }
 
 public let companionEqTooltip = "EQ applies to local audio only."
-public let companionPlaylistEditTooltip = "Add, remove, and clear apply to the local playlist."
+public let companionPlaylistEditTooltip = "Playlist editing is for local files; YouTube Music/Spotify lists are read-only."
 public let companionShuffleUnavailableTooltip = "Shuffle is not available for this source."
 public let companionRepeatUnavailableTooltip = "Repeat is not available for this source."
 public let companionSeekUnavailableTooltip = "Seek is not available for this source."

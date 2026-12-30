@@ -16,7 +16,7 @@ Companion mode means Ulm is following Spotify or YouTube Music instead of playin
 | OPEN, ⌘O, drop files | Load and play locally | Switches to local and plays the files | Switches to local and plays the files |
 | Like, L | Dim | Dim until Spotify Queue is connected | Dim until the bridge is connected |
 | Visualizer click | Cycles spectrum, oscilloscope, VU | Same; live meters follow the companion tap when it is on | Same |
-| ADD / REM / CLR, Delete | Edit the local playlist | Dim. Those keys would otherwise edit the hidden local list | Dim |
+| ADD / REM / CLR, Delete | Edit the local playlist | Dim and flat. Playlist editing is for local files; YouTube Music/Spotify lists are read-only | Dim and flat. Same tooltip |
 | Source pill | Cycles LOCAL / SPOTIFY / YTM | Same | Same |
 | Title click | — | Brings Spotify forward | Brings the YouTube Music tab forward |
 
