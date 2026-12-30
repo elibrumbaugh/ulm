@@ -61,10 +61,7 @@ enum Snapshot {
             controller.companion = nil
             controller.preferredSource = .local
             // Reset demo state so companion captures don't leak a selection or position into the hero.
-            controller.selectedPlaylistIndex = 0
-            _ = controller.engine.playlistPlay(index: 0)
-            _ = controller.engine.render(frames: 4096)
-            _ = controller.engine.seek(seconds: 1.2)
+            resetPlayingDemo(controller)
             try writeTower(controller: controller, dark: false, scale: .two, to: directory.appendingPathComponent("tower-bone-2x.png"))
             try writeTower(controller: controller, dark: true, scale: .two, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
             try writeTower(controller: controller, dark: false, scale: .oneAndQuarter, to: directory.appendingPathComponent("tower-bone-1.25x.png"))
@@ -98,6 +95,8 @@ enum Snapshot {
             to: directory.appendingPathComponent("playlist.png")
         )
 
+        // Use the same playing demo state as the tower captures.
+        resetPlayingDemo(controller)
         controller.scale = .oneAndQuarter
         let quarter = scaledWindowSize(shaded: false, scale: .oneAndQuarter)
         try write(
@@ -243,6 +242,13 @@ enum Snapshot {
         _ = controller.engine.applyPreset("Rock")
         controller.engine.volume = 0.78
         controller.selectedPlaylistIndex = 0
+    }
+
+    private static func resetPlayingDemo(_ controller: PlayerController) {
+        controller.selectedPlaylistIndex = 0
+        _ = controller.engine.playlistPlay(index: 0)
+        _ = controller.engine.render(frames: 4096)
+        _ = controller.engine.seek(seconds: 1.2)
     }
 
     static func write(view: NSView, size: NSSize, to url: URL) throws {
