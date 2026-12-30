@@ -50,6 +50,7 @@ enum Snapshot {
         }
         if mode == .all {
             try captureSettings(controller: controller, to: directory)
+            try captureMenuBar(to: directory)
         }
         if mode == .all || mode == .companion {
             try captureCompanion(controller: controller, to: directory)
@@ -217,10 +218,157 @@ enum Snapshot {
         SettingsModel.playerSnapshotPath = true
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1480)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1580)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings-ytm.png"))
         SettingsModel.playerSnapshotPath = false
+    }
+
+    /// Believable menu-bar proof: light and dark strips with the Ulm extra,
+    /// plus the open status menu. Drawn rather than captured from NSStatusBar
+    /// so `--snapshot` stays headless.
+    private static func captureMenuBar(to directory: URL) throws {
+        let title = menuBarDisplayTitle(
+            hasCurrentTrack: true,
+            title: "Nude",
+            artist: "Radiohead",
+            style: .artistTitle,
+            measure: MenuBarController.measureTitle
+        )
+        let pausedTitle = title
+        let canvas = NSImage(size: NSSize(width: 920, height: 520))
+        canvas.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: canvas.size).fill()
+
+        drawMenuBarStrip(
+            in: NSRect(x: 40, y: 456, width: 840, height: 28),
+            dark: false,
+            title: title,
+            paused: false
+        )
+        drawMenuBarStrip(
+            in: NSRect(x: 40, y: 412, width: 840, height: 28),
+            dark: true,
+            title: pausedTitle,
+            paused: true
+        )
+        drawOpenMenu(at: NSPoint(x: 548, y: 168), dark: false)
+        canvas.unlockFocus()
+        try writeImage(canvas, to: directory.appendingPathComponent("menubar-title.png"))
+    }
+
+    private static func drawMenuBarStrip(in rect: NSRect, dark: Bool, title: String, paused: Bool) {
+        let fill = dark
+            ? NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
+            : NSColor(srgbRed: 246 / 255, green: 246 / 255, blue: 246 / 255, alpha: 1)
+        fill.setFill()
+        rect.fill()
+        let hairline = dark
+            ? NSColor(srgbRed: 58 / 255, green: 58 / 255, blue: 60 / 255, alpha: 1)
+            : NSColor(srgbRed: 210 / 255, green: 210 / 255, blue: 212 / 255, alpha: 1)
+        hairline.setFill()
+        NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: 1).fill()
+
+        let ink = dark ? NSColor.white : NSColor.black
+        let secondary = dark
+            ? NSColor(srgbRed: 152 / 255, green: 152 / 255, blue: 157 / 255, alpha: 1)
+            : NSColor(srgbRed: 108 / 255, green: 108 / 255, blue: 112 / 255, alpha: 1)
+        let font = NSFont.menuBarFont(ofSize: 0)
+        let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        let appAttrs: [NSAttributedString.Key: Any] = [
+            .font: bold,
+            .foregroundColor: ink,
+        ]
+        ("Ulm" as NSString).draw(at: NSPoint(x: rect.minX + 14, y: rect.minY + 6), withAttributes: appAttrs)
+
+        let icon = tintedTemplateIcon(MenuBarController.templateIcon(), color: ink)
+        let iconRect = NSRect(x: rect.maxX - 318, y: rect.minY + 5, width: 18, height: 18)
+        icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+
+        let titleColor = paused ? secondary : ink
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: titleColor,
+        ]
+        (title as NSString).draw(
+            at: NSPoint(x: iconRect.maxX + 4, y: rect.minY + 6),
+            withAttributes: titleAttrs
+        )
+
+        let clockAttrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: ink,
+        ]
+        ("9:41" as NSString).draw(at: NSPoint(x: rect.maxX - 48, y: rect.minY + 6), withAttributes: clockAttrs)
+    }
+
+    private static func tintedTemplateIcon(_ image: NSImage, color: NSColor) -> NSImage {
+        let tinted = NSImage(size: image.size)
+        tinted.lockFocus()
+        image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1)
+        color.set()
+        NSRect(origin: .zero, size: image.size).fill(using: .sourceAtop)
+        tinted.unlockFocus()
+        return tinted
+    }
+
+    private static func drawOpenMenu(at origin: NSPoint, dark: Bool) {
+        let width: CGFloat = 248
+        let rows: [(String, Bool, Bool)] = [
+            ("Nude · Radiohead · Spotify", false, false),
+            ("", false, true),
+            ("Pause", true, false),
+            ("Next", true, false),
+            ("Previous", true, false),
+            ("Like", true, false),
+            ("", false, true),
+            ("Show Ulm", true, false),
+            ("Settings…", true, false),
+            ("Quit Ulm", true, false),
+        ]
+        let rowHeight: CGFloat = 22
+        var height: CGFloat = 10
+        for row in rows {
+            height += row.2 ? 9 : rowHeight
+        }
+        let rect = NSRect(x: origin.x, y: origin.y, width: width, height: height)
+        let fill = dark
+            ? NSColor(srgbRed: 40 / 255, green: 40 / 255, blue: 42 / 255, alpha: 1)
+            : NSColor(srgbRed: 246 / 255, green: 246 / 255, blue: 246 / 255, alpha: 0.96)
+        fill.setFill()
+        let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+        path.fill()
+        (dark ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 0, alpha: 0.12)).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
+        var y = rect.maxY - 6
+        let font = NSFont.menuFont(ofSize: 13)
+        for row in rows {
+            if row.2 {
+                y -= 9
+                (dark ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 0, alpha: 0.12)).setFill()
+                NSRect(x: rect.minX + 10, y: y + 4, width: width - 20, height: 1).fill()
+                continue
+            }
+            y -= rowHeight
+            let color: NSColor
+            if !row.1 {
+                color = dark
+                    ? NSColor(srgbRed: 152 / 255, green: 152 / 255, blue: 157 / 255, alpha: 1)
+                    : NSColor(srgbRed: 108 / 255, green: 108 / 255, blue: 112 / 255, alpha: 1)
+            } else {
+                color = dark ? .white : .black
+            }
+            (row.0 as NSString).draw(
+                at: NSPoint(x: rect.minX + 14, y: y + 3),
+                withAttributes: [
+                    .font: font,
+                    .foregroundColor: color,
+                ]
+            )
+        }
     }
 
     private static func seedDemo(_ controller: PlayerController) {

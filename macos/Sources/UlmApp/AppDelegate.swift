@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.controller.syncCompanionCapture()
             self.playlistWC.chrome.needsDisplay = true
             self.settingsModel?.reload()
+            self.syncMenuBar()
         }
         hotkeys.onAction = { [weak self] action in
             self?.handleHotkey(action)
@@ -80,9 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.onPlayPause = { [weak self] in self?.controller.playPause() }
         menuBar.onNext = { [weak self] in self?.controller.nextTrack() }
         menuBar.onPrevious = { [weak self] in self?.controller.previousTrack() }
-        menuBar.onToggleVisible = { [weak self] in self?.toggleUlmVisible() }
-        menuBar.onAlwaysOnTop = { [weak self] in self?.controller.toggleAlwaysOnTop() }
+        menuBar.onLike = { [weak self] in self?.controller.toggleLike() }
+        menuBar.onShowUlm = { [weak self] in self?.showUlm() }
         menuBar.onSettings = { [weak self] in self?.openSettings() }
+        menuBar.onQuit = { NSApp.terminate(nil) }
 
         placeWindows()
         docking.applyScaleAndShade()
@@ -99,8 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installKeys()
         hotkeys.setEnabled(controller.globalHotkeysEnabled)
         menuBar.setEnabled(controller.menuBarEnabled)
-        menuBar.alwaysOnTop = controller.alwaysOnTop
-        menuBar.rebuildMenu()
+        syncMenuBar()
         nowPlaying.install(controller: controller)
         controller.companionMonitor = companion
         companion.onUpdate = { [weak self] track in
@@ -112,10 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.playlistWC.chrome.needsDisplay = true
             self.settingsModel?.reload()
             self.nowPlaying.publish()
+            self.syncMenuBar()
         }
         controller.spotifySession.onUpdate = { [weak self] in
             self?.playlistWC.chrome.needsDisplay = true
             self?.settingsModel?.reload()
+            self?.syncMenuBar()
         }
         if controller.followExternal {
             companion.start()
@@ -183,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             playlistWC.chrome.needsDisplay = true
         }
         nowPlaying.publish()
+        syncMenuBar()
     }
 
     private func redraw() {
@@ -196,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyWindowLevels()
         hotkeys.setEnabled(controller.globalHotkeysEnabled)
         menuBar.setEnabled(controller.menuBarEnabled)
+        syncMenuBar()
         nowPlaying.publish()
     }
 
@@ -599,8 +604,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.level = level
         jumpWC?.window?.level = controller.alwaysOnTop ? .floating : .modalPanel
         alwaysOnTopItem?.state = controller.alwaysOnTop ? .on : .off
-        menuBar.alwaysOnTop = controller.alwaysOnTop
-        menuBar.rebuildMenu()
+        syncMenuBar()
+    }
+
+    private func syncMenuBar() {
+        guard controller.menuBarEnabled else { return }
+        let matrix = controller.controlMatrix
+        menuBar.sync(
+            nowPlaying: MenuBarNowPlaying(
+                title: controller.displayTitle,
+                artist: controller.displayArtist,
+                sourceLabel: controller.menuBarSourceLabel,
+                hasTrack: controller.menuBarHasTrack,
+                playing: controller.menuBarIsPlaying,
+                paused: controller.menuBarIsPaused,
+                liked: controller.currentLiked,
+                playEnabled: matrix.play.enabled || matrix.pause.enabled,
+                nextEnabled: matrix.next.enabled,
+                previousEnabled: matrix.previous.enabled,
+                likeEnabled: matrix.like.enabled,
+                likeTooltip: matrix.like.tooltip
+            ),
+            showTitle: controller.menuBarTitleEnabled,
+            style: controller.menuBarTitleStyle
+        )
     }
 
     @objc func openJump() {
@@ -623,18 +650,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleUlmVisible() {
-        ulmHidden.toggle()
         if ulmHidden {
+            showUlm()
+        } else {
+            ulmHidden = true
             mainWC.window?.orderOut(nil)
             eqWC.window?.orderOut(nil)
             playlistWC.window?.orderOut(nil)
             jumpWC?.closeJump()
-        } else {
-            mainWC.window?.makeKeyAndOrderFront(nil)
-            if controller.eqVisible { eqWC.window?.orderFront(nil) }
-            if controller.playlistVisible { playlistWC.window?.orderFront(nil) }
-            NSApp.activate(ignoringOtherApps: true)
         }
+    }
+
+    private func showUlm() {
+        ulmHidden = false
+        mainWC.window?.makeKeyAndOrderFront(nil)
+        if controller.eqVisible { eqWC.window?.orderFront(nil) }
+        if controller.playlistVisible { playlistWC.window?.orderFront(nil) }
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func useBone() {
