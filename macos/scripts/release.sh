@@ -367,6 +367,8 @@ require_cmd security
 [[ -f "$BG1" && -f "$BG2" ]] || die "missing DMG backgrounds; run python3 design/dmg/generate_background.py"
 [[ -f "$FOLDER_ICNS" ]] || die "missing Applications icon; run python3 design/dmg/generate_folder_icon.py"
 [[ -x "$MACOS/scripts/build-app.sh" ]] || die "missing macos/scripts/build-app.sh"
+[[ -x "$MACOS/scripts/check-macos-link.sh" ]] || die "missing macos/scripts/check-macos-link.sh"
+require_cmd otool
 
 PLIST_VERSION="$(plist_short_version)"
 CARGO_VERSION="$(cargo_workspace_version)"
@@ -404,8 +406,12 @@ step "Building Ulm.app ${VERSION}"
 [[ -d "$MACOS/dist/Ulm.app" ]] || die "build-app.sh did not produce macos/dist/Ulm.app"
 ditto "$MACOS/dist/Ulm.app" "$APP"
 
+step "Checking Mach-O load commands"
+"$MACOS/scripts/check-macos-link.sh" "$APP/Contents/MacOS/Ulm" fail
+
 step "Signing Ulm.app with ${IDENTITY}"
 sign_app "$APP"
+"$MACOS/scripts/check-macos-link.sh" "$APP/Contents/MacOS/Ulm" fail
 
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   step "Submitting Ulm.app for notarization"

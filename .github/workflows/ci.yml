@@ -37,9 +37,12 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cargo build -p ulm-ffi
+          macos/scripts/stage-ffi.sh debug
           swift test --package-path macos
           macos/scripts/build-app.sh debug
+          macos/scripts/check-macos-link.sh macos/dist/Ulm.app/Contents/MacOS/Ulm fail
           macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot /tmp/ulm-macos-renders
+          macos/scripts/relocation-smoke.sh macos/dist/Ulm.app
 
   shellcheck:
     runs-on: ubuntu-latest
@@ -50,7 +53,9 @@ jobs:
           if ! command -v shellcheck >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y shellcheck
           fi
-          shellcheck macos/scripts/release.sh
+          shellcheck macos/scripts/release.sh macos/scripts/build-app.sh \
+            macos/scripts/stage-ffi.sh macos/scripts/check-macos-link.sh \
+            macos/scripts/relocation-smoke.sh
 
   windows-shell:
     runs-on: windows-latest

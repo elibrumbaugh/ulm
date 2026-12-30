@@ -4,6 +4,7 @@
 
 # Swift / macOS
 macos/.build
+macos/.build-ffi
 macos/dist
 macos/release
 .swiftpm

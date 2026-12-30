@@ -133,7 +133,7 @@ Tests and proofs:
 
 ```bash
 cargo test --workspace
-cargo build -p ulm-ffi && swift test --package-path macos
+cargo build -p ulm-ffi && macos/scripts/stage-ffi.sh debug && swift test --package-path macos
 macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
 ```
 

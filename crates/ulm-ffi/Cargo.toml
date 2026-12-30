@@ -9,6 +9,8 @@ authors.workspace = true
 rust-version.workspace = true
 
 [lib]
+# rlib: windows crate and unit tests. staticlib: macOS Swift shell.
+# cdylib: kept for other C consumers. The macOS app links the .a by path.
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
