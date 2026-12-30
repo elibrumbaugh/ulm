@@ -426,8 +426,8 @@ enum MiniCapture {
 
     static func composite(windows: [NSWindow?]) -> (image: NSImage, frame: NSRect)? {
         guard let union = unionFrame(windows) else { return nil }
-        let image = NSImage(size: union.size)
-        image.lockFocus()
+        let compositeImage = NSImage(size: union.size)
+        compositeImage.lockFocus()
         NSColor.clear.setFill()
         NSRect(origin: .zero, size: union.size).fill()
         for window in windows {
@@ -440,7 +440,7 @@ enum MiniCapture {
             )
             shot.draw(in: dest, from: .zero, operation: .sourceOver, fraction: 1)
         }
-        image.unlockFocus()
-        return (image, union)
+        compositeImage.unlockFocus()
+        return (compositeImage, union)
     }
 }

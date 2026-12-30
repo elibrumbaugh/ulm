@@ -278,7 +278,7 @@ final class MiniPlayerView: NSView {
         drawTileScrim(chrome: chrome, alpha: progress)
         NSGraphicsContext.current?.saveGraphicsState()
         let shift = NSAffineTransform()
-        shift.translateX(by: 0, y: hoverSettle)
+        shift.translateX(by: 0, yBy: hoverSettle)
         shift.concat()
         drawTransportCluster(chrome: chrome, playSize: tilePlaySize, alpha: progress)
         NSGraphicsContext.current?.restoreGraphicsState()

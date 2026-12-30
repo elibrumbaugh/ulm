@@ -54,10 +54,6 @@ enum MotionTokens {
 }
 
 extension LogicalRect {
-    init(_ rect: NSRect) {
-        self.init(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height))
-    }
-
     var nsRect: NSRect {
         NSRect(x: x, y: y, width: width, height: height)
     }
