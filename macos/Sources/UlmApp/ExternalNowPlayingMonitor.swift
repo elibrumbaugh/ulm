@@ -77,7 +77,7 @@ final class ExternalNowPlayingMonitor {
         }
     }
 
-    func stop() {
+    func stopPlayback() {
         queue.async { [weak self] in
             self?.sendStop()
         }

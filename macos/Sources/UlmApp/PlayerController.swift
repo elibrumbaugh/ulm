@@ -828,7 +828,7 @@ final class PlayerController {
                 companion?.playing = false
                 companion?.positionSecs = 0
             } else {
-                companionMonitor?.stop()
+                companionMonitor?.stopPlayback()
             }
             refresh()
             return
