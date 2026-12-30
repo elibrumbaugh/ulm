@@ -196,8 +196,18 @@ final class MenuBarMarqueeLine: NSView {
 
     func relayout() {
         applyClipMode()
-        let width = max(textWidth, bounds.width)
-        label.frame = NSRect(x: -offset, y: 0, width: width, height: bounds.height)
+        let shouldScroll = menuBarShouldMarquee(
+            reduceMotion: reduceMotion,
+            textWidth: Double(textWidth),
+            availableWidth: Double(bounds.width)
+        )
+        if shouldScroll {
+            let width = max(textWidth, bounds.width)
+            label.frame = NSRect(x: -offset, y: 0, width: width, height: bounds.height)
+        } else {
+            // Keep the field inside the line so truncatingTail can draw an ellipsis.
+            label.frame = bounds
+        }
         updateFadeMask()
     }
 
