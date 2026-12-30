@@ -78,9 +78,9 @@ Paste from [`LISTING.md`](LISTING.md):
 3. Category: **Productivity → Tools**.
 4. Language: **English**.
 5. Upload `assets/store-icon-128.png`.
-6. Upload the four screenshots in order:
+6. Upload the three screenshots in order:
    `screenshot-1-hero.png`, `screenshot-2-offline.png`,
-   `screenshot-3-player.png`, `screenshot-4-privacy.png`.
+   `screenshot-3-player.png`.
 7. Upload `assets/promo-small-440x280.png`.
 8. Optionally upload `assets/promo-marquee-1400x560.png`.
 9. Homepage: `https://github.com/elibrumbaugh/ulm`

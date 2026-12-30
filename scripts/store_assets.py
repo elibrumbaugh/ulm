@@ -44,6 +44,7 @@ STALE = (
     "screenshot-1-popup.png",
     "screenshot-2-player.png",
     "screenshot-3-setup.png",
+    "screenshot-4-privacy.png",
     "screenshot-5-states.png",
 )
 
@@ -334,7 +335,7 @@ def shot_stack(tmp: Path, name: str, popup: Path | None, headline: str, support:
     # already fitted to store pixels. Shrink only when the required gaps
     # would otherwise clip the product.
     css_w, css_h = im.size
-    max_h = 800 - 48 - 40 - 8 - 28 - 28 - 32
+    max_h = 800 - 48 - 40 - 4 - 28 - 28 - 32
     if css_h > max_h:
         scale = max_h / css_h
         css_w = max(1, round(css_w * scale))
@@ -361,7 +362,7 @@ h1 {{
   text-wrap: balance;
 }}
 p {{
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   color: #5f574f;
   font-size: 18px;
   font-weight: 400;
@@ -538,18 +539,8 @@ def main() -> None:
             ),
             "screenshot-3-player.png",
         )
-        # Keep four screenshots. The privacy line is paired with the popup
-        # footer, where the Privacy link actually lives.
-        save(
-            shot_stack(
-                tmp_path,
-                "privacy",
-                tmp_path / "offline.png",
-                "Talks only to Ulm on 127.0.0.1.",
-                "No accounts, no analytics.",
-            ),
-            "screenshot-4-privacy.png",
-        )
+        # Three screenshots. A privacy frame repeated the offline popup and
+        # added only a headline; the Privacy link is already on shots 1 and 2.
         save(promo_small(tmp_path), "promo-small-440x280.png")
         save(promo_marquee(tmp_path, tmp_path / "playing.png"), "promo-marquee-1400x560.png")
 

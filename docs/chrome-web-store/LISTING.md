@@ -100,7 +100,6 @@ Upload from [`assets/`](assets/):
 | Screenshot 1 | `assets/screenshot-1-hero.png` | 1280×800. Popup playing, liked heart. “Control YouTube Music from your toolbar.” |
 | Screenshot 2 | `assets/screenshot-2-offline.png` | 1280×800. Popup with Ulm not running. “Works on its own.” |
 | Screenshot 3 | `assets/screenshot-3-player.png` | 1280×800. Full Ulm tower from `docs/renders/macos/tower-bone-2x.png`, clock 00:01 |
-| Screenshot 4 | `assets/screenshot-4-privacy.png` | 1280×800. Popup footer with the Privacy link. “Talks only to Ulm on 127.0.0.1.” |
 | Small promo tile | `assets/promo-small-440x280.png` | 440×280. Round icon and wordmark |
 | Marquee (optional) | `assets/promo-marquee-1400x560.png` | 1400×560. Playing popup, wordmark, “Play, skip, and like from your toolbar.” |
 
