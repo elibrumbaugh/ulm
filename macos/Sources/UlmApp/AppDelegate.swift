@@ -218,7 +218,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         playlistWC.chrome.needsDisplay = true
         if controller.mini.active {
             controller.refreshMiniArt()
-            miniWC?.applySize(animated: true)
+            if !miniMorph.isRunning {
+                miniWC?.applySize(animated: !MotionTokens.keyboardEvent)
+            }
             miniWC?.chrome.art = controller.miniArtImage
             miniWC?.chrome.needsDisplay = true
             miniWC?.applyLevelAndSpaces()
@@ -554,6 +556,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch event.keyCode {
         case 49:
             controller.playPause()
+            flashMiniKey("play")
             return true
         case 123:
             controller.seek(by: -5)
@@ -589,14 +592,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch chars {
         case "z":
             controller.previousTrack()
+            flashMiniKey("prev")
         case "x":
             controller.playLocalOrCompanion()
+            flashMiniKey("play")
         case "c":
             controller.pauseLocalOrCompanion()
+            flashMiniKey("play")
         case "v":
             controller.stopPlayback()
+            flashMiniKey("play")
         case "b":
             controller.nextTrack()
+            flashMiniKey("next")
         case "s":
             controller.toggleShuffle()
         case "r":
@@ -674,10 +682,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case .playPause:
             controller.playPause()
+            flashMiniKey("play")
         case .next:
             controller.nextTrack()
+            flashMiniKey("next")
         case .previous:
             controller.previousTrack()
+            flashMiniKey("prev")
         case .toggleVisible:
             toggleUlmVisible()
         case .jump:
@@ -711,15 +722,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func toggleMiniPlayer() {
-        let keyboard = NSApp.currentEvent?.type == .keyDown
-        if miniMorph.isRunning {
-            if miniMorphEntering {
-                exitMini(keyboard: keyboard)
-            } else {
-                enterMini(keyboard: keyboard)
-            }
-            return
-        }
+        toggleMini(keyboard: MotionTokens.keyboardEvent)
+    }
+
+    func toggleMini(keyboard: Bool) {
         if controller.mini.active {
             exitMini(keyboard: keyboard)
         } else {
@@ -736,11 +742,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         miniWC?.applyLevelAndSpaces()
         controller.refreshMiniArt()
         miniWC?.chrome.art = controller.miniArtImage
+        miniMorph.onOverlayClick = { [weak self] in self?.toggleMini(keyboard: false) }
 
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let animated = persist && mainWC.window?.isVisible == true
-        guard animated, let start = MiniCapture.unionFrame([mainWC.window, eqWC.window, playlistWC.window]),
-              let miniWindow = miniWC?.window else {
+        let reduce = MotionTokens.reduceMotion
+        let live = miniMorph.presentationScreenFrame()
+        let towerShot = MiniCapture.composite(windows: [mainWC.window, eqWC.window, playlistWC.window])
+        let start = live ?? towerShot?.frame ?? MiniCapture.unionFrame([mainWC.window, eqWC.window, playlistWC.window])
+        let animated = persist && !keyboard && start != nil && (mainWC.window?.isVisible == true || miniMorph.isRunning)
+        guard animated, let start, let miniWindow = miniWC?.window else {
+            miniMorph.cancel()
             hideTower()
             miniWC?.restoreOrPlace()
             miniWC?.showWindow(nil)
@@ -750,39 +760,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let cover = MiniCapture.image(of: mainWC.window)
-        miniWC?.chrome.morphCover = cover
-        miniWC?.chrome.morphCoverOpacity = 1
-        miniWC?.chrome.contentOpacity = reduce ? 0 : 0
-        miniWindow.setFrame(start, display: true)
-        miniWC?.showWindow(nil)
-        miniWindow.makeKeyAndOrderFront(nil)
-
-        let screen = miniWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? start
-        let corner = miniAnchorCorner(window: LogicalRect(start), screen: LogicalRect(screen))
-        let size = miniWindowSize(layout: controller.mini.layout, size: controller.mini.size)
-        var end = miniFrameAnchored(window: LogicalRect(start), size: size, corner: corner).nsRect
-        if let x = controller.mini.originX, let y = controller.mini.originY, persist == false {
-            end.origin = NSPoint(x: x, y: y)
-        }
-        // Prefer the remembered Mini origin when it still sits on this screen,
-        // but keep the tower's anchored corner as the morph start.
-        if let x = controller.mini.originX, let y = controller.mini.originY {
-            let remembered = NSRect(x: x, y: y, width: size.width, height: size.height)
-            if screen.intersects(remembered) {
-                end = remembered
-            }
-        }
-
-        let duration = MotionTokens.morphDuration(keyboard: keyboard, reduceMotion: reduce)
+        miniWC?.morph.cancel()
+        miniWC?.restoreOrPlace(front: false)
+        let end = miniWindow.frame
+        miniWindow.orderOut(nil)
+        let incoming = MiniCapture.image(of: miniWC?.chrome ?? miniWindow.contentView!)
+        let outgoing = towerShot?.image ?? MiniCapture.image(of: miniWindow)
+        hideTower()
         miniMorphEntering = true
-        miniWC?.chrome.beginMorphContent(entering: true, reduceMotion: reduce, duration: duration)
-        hideTower(after: reduce ? 0 : MotionTokens.outgoingFade)
-        miniMorph.animate(window: miniWindow, to: end, duration: duration, reduceMotion: reduce) { [weak self] in
-            self?.miniWC?.chrome.endMorphContent()
-            self?.miniWC?.applyCornerRadius()
-            miniWindow.invalidateShadow()
-            self?.miniWC?.persistOrigin()
+        let duration = MotionTokens.towerDuration(enteringMini: true, keyboard: false, reduceMotion: reduce)
+        miniMorph.run(
+            from: start,
+            to: end,
+            startRadius: 0,
+            endRadius: CGFloat(miniCornerRadius(size: controller.mini.size)),
+            outgoingImage: outgoing,
+            incomingImage: incoming,
+            duration: duration,
+            reduceMotion: reduce,
+            reduceTransparency: MotionTokens.reduceTransparency
+        ) { [weak self] in
+            self?.settleMiniWindows()
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsModel?.reload()
@@ -790,36 +788,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func exitMini(keyboard: Bool = false) {
         miniWC?.persistOrigin()
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard let miniWindow = miniWC?.window, miniWindow.isVisible else {
+        miniWC?.morph.cancel()
+        controller.mini = miniLeaving(controller.mini)
+        controller.persistMini()
+        let reduce = MotionTokens.reduceMotion
+        let live = miniMorph.presentationScreenFrame()
+        guard let miniWindow = miniWC?.window, miniWindow.isVisible || live != nil || miniMorph.isRunning else {
             finishExitMini()
             return
         }
-        let cover = MiniCapture.image(of: miniWindow)
-        let tower = mainWC.window?.frame ?? miniWindow.frame
-        let duration = MotionTokens.morphDuration(keyboard: keyboard, reduceMotion: reduce)
-        miniWC?.chrome.morphCover = cover
+        if keyboard {
+            miniMorph.cancel()
+            finishExitMini()
+            return
+        }
+        let start = live ?? miniWindow.frame
+        let outgoing = MiniCapture.image(of: miniWindow) ?? MiniCapture.image(of: miniWC?.chrome ?? miniWindow.contentView!)
+        miniWindow.orderOut(nil)
+        showTowerWindows()
+        let towerShot = MiniCapture.composite(windows: [mainWC.window, eqWC.window, playlistWC.window])
+        let end = towerShot?.frame ?? mainWC.window?.frame ?? start
+        hideTower()
         miniMorphEntering = false
-        miniWC?.chrome.beginMorphContent(entering: false, reduceMotion: reduce, duration: duration)
-        miniMorph.animate(window: miniWindow, to: tower, duration: duration, reduceMotion: reduce) { [weak self] in
-            self?.finishExitMini()
+        miniMorph.onOverlayClick = { [weak self] in self?.toggleMini(keyboard: false) }
+        let duration = MotionTokens.towerDuration(enteringMini: false, keyboard: false, reduceMotion: reduce)
+        miniMorph.run(
+            from: start,
+            to: end,
+            startRadius: CGFloat(miniCornerRadius(size: miniWC?.player.mini.size ?? .medium)),
+            endRadius: 0,
+            outgoingImage: outgoing,
+            incomingImage: towerShot?.image,
+            duration: duration,
+            reduceMotion: reduce,
+            reduceTransparency: MotionTokens.reduceTransparency
+        ) { [weak self] in
+            self?.settleMiniWindows()
         }
     }
 
+    private func settleMiniWindows() {
+        if controller.mini.active {
+            finishEnterMini()
+        } else {
+            finishExitMini()
+        }
+    }
+
+    private func finishEnterMini() {
+        guard controller.mini.active else { return }
+        hideTower()
+        miniWC?.chrome.endMorphContent()
+        miniWC?.applyCornerRadius()
+        miniWC?.window?.makeKeyAndOrderFront(nil)
+        miniWC?.window?.invalidateShadow()
+        miniWC?.persistOrigin()
+        NSApp.activate(ignoringOtherApps: true)
+        settingsModel?.reload()
+    }
+
     private func finishExitMini() {
-        controller.mini = miniLeaving(controller.mini)
-        controller.persistMini()
+        guard !controller.mini.active else { return }
         miniWC?.chrome.endMorphContent()
         miniWC?.window?.orderOut(nil)
-        mainWC.showWindow(nil)
-        if controller.eqVisible { eqWC.showWindow(nil) }
-        if controller.playlistVisible { playlistWC.showWindow(nil) }
+        showTowerWindows()
         docking.rebuildLinks()
         docking.rebuildChildWindows()
         applyWindowLevels()
         mainWC.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         settingsModel?.reload()
+    }
+
+    private func showTowerWindows() {
+        mainWC.showWindow(nil)
+        if controller.eqVisible { eqWC.showWindow(nil) }
+        if controller.playlistVisible { playlistWC.showWindow(nil) }
+    }
+
+    private func flashMiniKey(_ id: String) {
+        guard controller.mini.active else { return }
+        miniWC?.chrome.flashKeyboardKey(id)
     }
 
     private func ensureMiniWindow() {

@@ -62,4 +62,31 @@ final class MiniMotionTests: XCTestCase {
         XCTAssertEqual(motion.target.width, 240, accuracy: 0.001)
         XCTAssertEqual(motion.generation, 2)
     }
+
+    func testFiveRetargetsKeepTheLastClick() {
+        var motion = MiniMotionRetarget(frame: LogicalRect(x: 0, y: 0, width: 275, height: 116))
+        let frames = [
+            LogicalRect(x: 80, y: 80, width: 160, height: 160),
+            LogicalRect(x: 0, y: 0, width: 275, height: 116),
+            LogicalRect(x: 80, y: 80, width: 160, height: 160),
+            LogicalRect(x: 0, y: 0, width: 275, height: 116),
+            LogicalRect(x: 80, y: 80, width: 160, height: 160),
+        ]
+        var last = 0
+        for (index, frame) in frames.enumerated() {
+            last = motion.retarget(from: motion.current, to: frame)
+            motion.present(
+                LogicalRect(x: 20, y: 20, width: 200 - Double(index) * 8, height: 140),
+                generation: last
+            )
+        }
+        XCTAssertEqual(motion.generation, 5)
+        XCTAssertEqual(motion.target.width, 160, accuracy: 0.001)
+        XCTAssertTrue(motion.isCurrent(last))
+        motion.present(frames[0], generation: 1)
+        XCTAssertEqual(motion.current.width, 200 - 4 * 8, accuracy: 0.001)
+        motion.present(motion.target, generation: last)
+        XCTAssertFalse(motion.running)
+        XCTAssertEqual(motion.current.width, 160, accuracy: 0.001)
+    }
 }

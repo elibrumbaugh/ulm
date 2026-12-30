@@ -28,7 +28,11 @@ final class MiniPlayerView: NSView {
     private var tracking: NSTrackingArea?
     private var hoverTimer: Timer?
     private var hoverTarget: CGFloat = 0
+    private var pressTimer: Timer?
+    private var glyphInstant = false
+    private var lastTrackChangeAt = Date.distantPast
     private var draggingWindow = false
+    private var dragMoved = false
     private var dragStartMouse = NSPoint.zero
     private var dragStartOrigin = NSPoint.zero
 
@@ -113,7 +117,7 @@ final class MiniPlayerView: NSView {
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let t = min(max(Date().timeIntervalSince(started) / span, 0), 1)
-            let eased = 1 - pow(1 - t, 2)
+            let eased = 1 - pow(1 - t, 3)
             self.hoverProgress = start + (target - start) * CGFloat(eased)
             self.hoverSettle = settle && !reduce ? MotionTokens.hoverSettle * (1 - CGFloat(eased)) : 0
             self.needsDisplay = true
@@ -126,21 +130,54 @@ final class MiniPlayerView: NSView {
         }
     }
 
-    func beginMorphContent(entering: Bool, reduceMotion: Bool, duration: TimeInterval) {
-        morphCoverOpacity = entering ? 1 : 1
-        contentOpacity = entering ? 0 : 1
+    func revealTileControls() {
+        guard controller.mini.layout == .tile else { return }
+        hoverIntent?.cancel()
+        animateHover(to: 1, duration: MotionTokens.hoverIn, settle: true)
+    }
+
+    func flashKeyboardKey(_ id: String) {
+        glyphInstant = true
+        pressed = id
+        pressScale = MotionTokens.keyPressScale
         needsDisplay = true
-        let fadeOut = reduceMotion ? MotionTokens.reduceMotionFade : MotionTokens.outgoingFade
-        let fadeInDelay = reduceMotion ? 0 : max(duration - MotionTokens.incomingFade, 0)
-        DispatchQueue.main.asyncAfter(deadline: .now() + fadeOut) { [weak self] in
-            self?.morphCoverOpacity = 0
-            self?.needsDisplay = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            guard let self, self.pressed == id else { return }
+            self.pressed = nil
+            self.pressScale = 1
+            self.needsDisplay = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + fadeInDelay) { [weak self] in
-            self?.contentOpacity = 1
-            self?.needsDisplay = true
+    }
+
+    private func animatePress(to target: CGFloat) {
+        pressTimer?.invalidate()
+        if MotionTokens.reduceMotion || MotionTokens.keyboardEvent {
+            pressScale = target
+            needsDisplay = true
+            return
         }
-        _ = entering
+        let start = pressScale
+        let started = Date()
+        pressTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let t = min(Date().timeIntervalSince(started) / MotionTokens.keyPress, 1)
+            let eased = 1 - pow(1 - t, 3)
+            self.pressScale = start + (target - start) * CGFloat(eased)
+            self.needsDisplay = true
+            if t >= 1 {
+                self.pressScale = target
+                timer.invalidate()
+                self.pressTimer = nil
+            }
+        }
+    }
+
+    func beginMorphContent(entering: Bool, reduceMotion: Bool, duration: TimeInterval) {
+        _ = (entering, reduceMotion, duration)
+        morphCover = nil
+        morphCoverOpacity = 0
+        contentOpacity = 1
+        needsDisplay = true
     }
 
     func endMorphContent() {
@@ -192,28 +229,41 @@ final class MiniPlayerView: NSView {
     private func noteTrackChange() {
         let key = "\(shownTitle)|\(shownArtist)"
         if key != lastTrackKey {
+            let rapid = Date().timeIntervalSince(lastTrackChangeAt) < MotionTokens.trackRapidThreshold
+            lastTrackChangeAt = Date()
             lastTrackKey = key
             lastArt = art
-            trackFade = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0
-            let start = Date()
-            Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-                guard let self else { timer.invalidate(); return }
-                let t = min(Date().timeIntervalSince(start) / MotionTokens.trackCrossfade, 1)
-                self.trackFade = CGFloat(t)
-                self.needsDisplay = true
-                if t >= 1 { timer.invalidate() }
+            if rapid || MotionTokens.reduceMotion {
+                trackFade = 1
+            } else {
+                trackFade = 0
+                let start = Date()
+                Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                    guard let self else { timer.invalidate(); return }
+                    let t = min(Date().timeIntervalSince(start) / MotionTokens.trackCrossfade, 1)
+                    let eased = 1 - pow(1 - t, 3)
+                    self.trackFade = CGFloat(eased)
+                    self.needsDisplay = true
+                    if t >= 1 { timer.invalidate() }
+                }
             }
         }
         if playing != lastPlaying {
             lastPlaying = playing
-            glyphFade = 0
-            let start = Date()
-            Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-                guard let self else { timer.invalidate(); return }
-                let t = min(Date().timeIntervalSince(start) / MotionTokens.glyphCrossfade, 1)
-                self.glyphFade = CGFloat(t)
-                self.needsDisplay = true
-                if t >= 1 { timer.invalidate() }
+            if glyphInstant || MotionTokens.reduceMotion {
+                glyphFade = 1
+                glyphInstant = false
+            } else {
+                glyphFade = 0
+                let start = Date()
+                Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                    guard let self else { timer.invalidate(); return }
+                    let t = min(Date().timeIntervalSince(start) / MotionTokens.glyphCrossfade, 1)
+                    let eased = 1 - pow(1 - t, 3)
+                    self.glyphFade = CGFloat(eased)
+                    self.needsDisplay = true
+                    if t >= 1 { timer.invalidate() }
+                }
             }
         }
     }
@@ -347,7 +397,7 @@ final class MiniPlayerView: NSView {
         let enabled = controlEnabled(id)
         var scaled = rect
         if enabled, pressed == id {
-            let inset = scaled.width * (1 - MotionTokens.keyPressScale) / 2
+            let inset = scaled.width * (1 - pressScale) / 2
             scaled = scaled.insetBy(dx: inset, dy: inset)
         }
         let bg: NSColor
@@ -367,14 +417,18 @@ final class MiniPlayerView: NSView {
         }
         fillRound(scaled, bg, radius: 2.5)
         strokeRound(scaled, play && enabled ? chrome.verm : chrome.rim, radius: 2.5, width: 1)
-        drawIcon(kind, in: scaled, color: fg)
+        if play {
+            drawPlayGlyph(in: scaled, color: fg)
+        } else {
+            drawIcon(kind, in: scaled, color: fg)
+        }
     }
 
     private func drawKey(_ id: String, rect: NSRect, kind: Icon, chrome: MiniChrome, play: Bool = false, enabled: Bool) {
         let on = controlEnabled(id) && enabled
         var scaled = rect
         if on, pressed == id {
-            let inset = scaled.width * (1 - MotionTokens.keyPressScale) / 2
+            let inset = scaled.width * (1 - pressScale) / 2
             scaled = scaled.insetBy(dx: inset, dy: inset)
         }
         let bg: NSColor
@@ -397,7 +451,28 @@ final class MiniPlayerView: NSView {
         }
         fillRound(scaled, bg, radius: 2.5)
         strokeRound(scaled, play && on ? chrome.verm : chrome.rim, radius: 2.5, width: 1)
-        drawIcon(kind, in: scaled, color: fg)
+        if play {
+            drawPlayGlyph(in: scaled, color: fg)
+        } else {
+            drawIcon(kind, in: scaled, color: fg)
+        }
+    }
+
+    private func drawPlayGlyph(in rect: NSRect, color: NSColor) {
+        let current: Icon = playing ? .pause : .play
+        guard glyphFade < 0.999 else {
+            drawIcon(current, in: rect, color: color)
+            return
+        }
+        let previous: Icon = playing ? .play : .pause
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSGraphicsContext.current?.cgContext.setAlpha(1 - glyphFade)
+        drawIcon(previous, in: rect, color: color)
+        NSGraphicsContext.current?.restoreGraphicsState()
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSGraphicsContext.current?.cgContext.setAlpha(glyphFade)
+        drawIcon(current, in: rect, color: color)
+        NSGraphicsContext.current?.restoreGraphicsState()
     }
 
     private func drawIcon(_ kind: Icon, in rect: NSRect, color: NSColor) {
@@ -463,11 +538,13 @@ final class MiniPlayerView: NSView {
                 return
             }
             pressed = id
+            animatePress(to: MotionTokens.keyPressScale)
             needsDisplay = true
             if id == "seek" { seek(to: pt) }
             return
         }
         draggingWindow = true
+        dragMoved = false
         dragStartMouse = NSEvent.mouseLocation
         dragStartOrigin = window?.frame.origin ?? .zero
     }
@@ -478,6 +555,7 @@ final class MiniPlayerView: NSView {
             return
         }
         guard draggingWindow, let window else { return }
+        dragMoved = true
         let now = NSEvent.mouseLocation
         var frame = window.frame
         frame.origin = NSPoint(
@@ -489,11 +567,17 @@ final class MiniPlayerView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         defer {
+            if pressed != nil {
+                animatePress(to: 1)
+            }
             pressed = nil
             draggingWindow = false
             needsDisplay = true
         }
         if draggingWindow {
+            if !dragMoved, controller.mini.layout == .tile {
+                revealTileControls()
+            }
             onAction?("moved")
             return
         }
