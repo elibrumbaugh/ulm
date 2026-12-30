@@ -128,6 +128,65 @@ def down(im, size):
     return im.copy() if im.size == (size, size) else im.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def _paint_if_opaque(img, x, y, color):
+    if 0 <= x < img.size[0] and 0 <= y < img.size[1] and img.getpixel((x, y))[3] > 40:
+        img.putpixel((x, y), color)
+
+
+def _cover_marks(img, bone):
+    """Replace muddy downscaled grille and vermilion with bone so dots can be redrawn."""
+    px = img.load()
+    w, h = img.size
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 40:
+                continue
+            dark = r < 90 and g < 90 and b < 90
+            verm = r > 180 and g < 110 and b < 90
+            if dark or verm:
+                px[x, y] = bone
+
+
+def render_16():
+    """Pixel-aligned 16 px cut: heavier 4×3 grille, vermilion in the top-right."""
+    src = render(True).resize((16, 16), Image.Resampling.LANCZOS)
+    bone = BONE + (255,)
+    grille = GRILLE + (255,)
+    verm = VERM + (255,)
+    _cover_marks(src, bone)
+    # 4×3 of 1 px dots, optically centred in the squircle.
+    for j, y in enumerate((8, 10, 12)):
+        for i, x in enumerate((3, 6, 9, 12)):
+            _paint_if_opaque(src, x, y, grille)
+    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        _paint_if_opaque(src, 12 + dx, 3 + dy, verm)
+    return src
+
+
+def render_32():
+    """Pixel-aligned 32 px cut of the 7×5 master, vermilion at the scaled (766, 258)."""
+    src = render(False).resize((32, 32), Image.Resampling.LANCZOS)
+    bone = BONE + (255,)
+    grille = GRILLE + (255,)
+    verm = VERM + (255,)
+    _cover_marks(src, bone)
+    # 2×2 dots, pitch 3. 7 columns span x=6..25; 5 rows span y=15..28.
+    for j in range(5):
+        for i in range(7):
+            x0 = 6 + i * 3
+            y0 = 15 + j * 3
+            for dy in range(2):
+                for dx in range(2):
+                    _paint_if_opaque(src, x0 + dx, y0 + dy, grille)
+    # 766/1024*32 ≈ 23.9, 258/1024*32 ≈ 8.1 → 3×3 block at (23, 7).
+    for dy in range(3):
+        for dx in range(3):
+            if dx == 1 or dy == 1 or (dx, dy) in ((0, 0), (2, 0), (0, 2), (2, 2)):
+                _paint_if_opaque(src, 23 + dx, 7 + dy, verm)
+    return src
+
+
 def write_icns(iconset, out):
     # Pack the exact iconset PNGs so the 32 px retina and non-retina cuts stay distinct.
     chunks = b""
@@ -169,7 +228,7 @@ def measure(im, small=False):
     }
 
 
-def preview(main, small):
+def preview(main, small, tuned_16=None, tuned_32=None):
     old_dir = os.path.join(HERE, "previous-final")
     old_p = os.path.join(old_dir, "ulm-icon-1024.png")
     old_s = os.path.join(old_dir, "ulm-icon-small-1024.png")
@@ -201,8 +260,13 @@ def preview(main, small):
         y = 718
         positions = [(128, 36), (64, 208), (32, 326), (16, 420)]
         for sz, off in positions:
-            src = sm if sz == 16 else im
-            t = down(src, sz)
+            if title == "New final" and sz == 16 and tuned_16 is not None:
+                t = tuned_16
+            elif title == "New final" and sz == 32 and tuned_32 is not None:
+                t = tuned_32
+            else:
+                src = sm if sz == 16 else im
+                t = down(src, sz)
             px = x0 + off
             sheet.paste(t, (px, y + (128-sz)//2), t)
             label = f"{sz} px"
@@ -246,8 +310,17 @@ def main():
 
     iconset = os.path.join(HERE, "Ulm.iconset")
     os.makedirs(iconset, exist_ok=True)
+    tuned_16 = render_16()
+    tuned_32 = render_32()
+    tuned_16.save(os.path.join(HERE, "ulm-icon-16.png"))
+    tuned_32.save(os.path.join(HERE, "ulm-icon-32.png"))
     for name, size, _, use_small in ICONSET:
-        down(sm if use_small else im, size).save(os.path.join(iconset, name))
+        if name == "icon_16x16.png":
+            tuned_16.save(os.path.join(iconset, name))
+        elif name == "icon_32x32.png":
+            tuned_32.save(os.path.join(iconset, name))
+        else:
+            down(sm if use_small else im, size).save(os.path.join(iconset, name))
 
     icns = os.path.join(HERE, "Ulm.icns")
     if shutil.which("iconutil"):
@@ -260,7 +333,7 @@ def main():
         print("verified", icns, check.format, check.size, check.info.get("sizes"))
     print("main margins", measure(im))
     print("small margins", measure(sm, small=True))
-    preview(im, sm)
+    preview(im, sm, tuned_16, tuned_32)
 
 
 if __name__ == "__main__":

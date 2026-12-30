@@ -15,6 +15,8 @@ final class SpotifySession {
     private(set) var currentTrackID: String?
     private(set) var currentTrackSaved = false
     private(set) var playbackContext = SpotifyPlaybackContext()
+    private(set) var shuffle = false
+    private(set) var repeatMode: CompanionRepeatMode = .off
     private(set) var contextList = SpotifyContextList()
     var onUpdate: (() -> Void)?
     private var contextCache: [String: SpotifyContextList] = [:]
@@ -108,6 +110,8 @@ final class SpotifySession {
         currentTrackID = nil
         currentTrackSaved = false
         playbackContext = SpotifyPlaybackContext()
+        shuffle = false
+        repeatMode = .off
         contextList = SpotifyContextList()
         loadingContextList = SpotifyContextList()
         contextCache.removeAll()
@@ -499,6 +503,8 @@ final class SpotifySession {
                     return
                 }
                 self.playbackContext = parsed
+                self.shuffle = parsed.shuffle
+                self.repeatMode = parsed.repeatMode
                 if let id = spotifyTrackID(from: parsed.currentURI) {
                     self.currentTrackID = id
                 }
@@ -923,6 +929,31 @@ final class SpotifySession {
         guard connected else { return }
         let ms = Int((max(seconds, 0) * 1000).rounded())
         authorized(path: "/v1/me/player/seek?position_ms=\(ms)", method: "PUT") { _ in }
+    }
+
+    func pausePlayback() {
+        guard connected else { return }
+        authorized(path: "/v1/me/player/pause", method: "PUT") { _ in }
+    }
+
+    func setShuffle(_ enabled: Bool) {
+        guard webAPIPlaybackReady else { return }
+        shuffle = enabled
+        authorized(path: "/v1/me/player/shuffle?state=\(enabled ? "true" : "false")", method: "PUT") { [weak self] ok in
+            guard let self, ok else { return }
+            DispatchQueue.main.async { self.onUpdate?() }
+        }
+        onUpdate?()
+    }
+
+    func setRepeat(_ mode: CompanionRepeatMode) {
+        guard webAPIPlaybackReady else { return }
+        repeatMode = mode
+        authorized(path: "/v1/me/player/repeat?state=\(mode.spotifyAPIValue)", method: "PUT") { [weak self] ok in
+            guard let self, ok else { return }
+            DispatchQueue.main.async { self.onUpdate?() }
+        }
+        onUpdate?()
     }
 
     func setVolume(fraction: Double) {

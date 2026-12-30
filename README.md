@@ -20,7 +20,7 @@ Ulm also has a companion mode. When local playback is idle, the same chrome can 
 
 The main window is 275×116 at 1×. Time, spectrum, title, and format sit in one charcoal aperture. Seek, transport, volume, EQ, playlist, shuffle, and repeat sit on a recessed key deck. Play is the only vermilion control.
 
-Ulm decodes MP3, FLAC, AAC/M4A, Ogg Vorbis, and WAV. Playback supports ReplayGain, gapless hand-off, and seek. Shade collapses a window to its title strip. Windows snap and dock, including to the screen edge.
+Ulm decodes MP3, FLAC, AAC/M4A, Ogg Vorbis, and WAV. Playback supports ReplayGain, gapless hand-off, and seek. Shade collapses a window to its title strip. Windows snap and dock, including to the screen edge. Finder can open those files with Ulm.
 
 ### Equalizer
 
@@ -28,7 +28,7 @@ The equalizer is a 10-band graphic EQ with preamp. Factory presets are Flat, Roc
 
 ### Playlist
 
-The playlist reads and writes m3u, m3u8, and pls. It supports shuffle, repeat, add, remove, and clear. The playing row carries a 2 pt vermilion index. Jump-to-Track (`J` or `⌘J`) finds a row by title.
+The playlist reads and writes m3u, m3u8, and pls. It supports shuffle, repeat, add, remove, and clear. The playing row carries a 2 pt vermilion index. Jump-to-Track (`J` or `⌘J`) finds a row by title. In companion mode the list shows the Spotify or YouTube Music playlist or album, and ADD / REM / CLR stay dim because they edit the local list only.
 
 ### Visualizer
 
@@ -47,6 +47,8 @@ Every transport action has a key. Pointer support is additive. The shortcut list
 ### Spotify and YouTube Music companion mode
 
 When local playback is stopped and “Follow Spotify & YouTube Music when idle” is on, Ulm mirrors Now Playing from apps that are already open. It does not launch those apps. Local playback takes the readout back immediately.
+
+Shuffle and repeat follow the active source. The EQ key is dim in companion mode because the equalizer applies to local audio only. Stop pauses the source and seeks to 0 when that is supported. The control-by-source table is in [`docs/companion-controls.md`](docs/companion-controls.md).
 
 With your own Spotify Client ID, companion mode can show Up Next, the current playlist or album, Jump-to-Track search, and like/save. YouTube Music can use Ulm for YouTube Music, with an AppleScript fallback if the extension is not installed. See [Spotify setup](#spotify-setup) and [Ulm for YouTube Music](#ulm-for-youtube-music).
 
@@ -177,10 +179,11 @@ Ulm asks for playback state, playback control, library read and modify, and priv
 
 Ulm can follow a `music.youtube.com` tab through a Manifest V3 extension named **Ulm for YouTube Music**. The unpacked files live in [`extensions/ytm-bridge`](extensions/ytm-bridge) and are copied into `Ulm.app/Contents/Resources/extensions/ytm-bridge`. Install notes and the privacy statement are in [`extensions/ytm-bridge/README.md`](extensions/ytm-bridge/README.md).
 
-1. Open `chrome://extensions`, `arc://extensions`, `brave://extensions`, or `edge://extensions`.
-2. Turn on Developer mode.
-3. Choose **Load unpacked** and select the `ytm-bridge` folder.
-4. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`.
+1. In Ulm Settings, choose **Reveal Extension Folder** (or **Copy Path**).
+2. Open `chrome://extensions`, `arc://extensions`, `brave://extensions`, or `edge://extensions`.
+3. Turn on Developer mode.
+4. Choose **Load unpacked** and select the revealed `ytm-bridge` folder.
+5. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`.
 
 If the extension is not installed, Ulm keeps the AppleScript fallback. Settings shows a YouTube Music Bridge status row. Popup proofs: [`docs/renders/extension-popup-connected.png`](docs/renders/extension-popup-connected.png), [`docs/renders/extension-popup-offline.png`](docs/renders/extension-popup-offline.png), [`docs/renders/extension-popup-idle.png`](docs/renders/extension-popup-idle.png).
 
@@ -194,8 +197,8 @@ These apply to the macOS shell. The Windows shell uses the same transport keys; 
 | Z X C V B | Previous, play, pause, stop, next |
 | ← → | Seek ±5 seconds |
 | ↑ ↓ | Volume |
-| S / R | Shuffle / repeat |
-| ⌥G / ⌥E | Equalizer / playlist |
+| S / R | Shuffle / repeat for the active source |
+| ⌥G / ⌥E | Equalizer / playlist. EQ is local audio only |
 | J / ⌘J | Jump to track |
 | L | Like / save current companion track |
 | ⌘O | Open files |

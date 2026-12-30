@@ -77,13 +77,31 @@ final class ExternalNowPlayingMonitor {
         }
     }
 
+    func stop() {
+        queue.async { [weak self] in
+            self?.sendStop()
+        }
+    }
+
+    func toggleShuffle() {
+        queue.async { [weak self] in
+            self?.sendShuffleToggle()
+        }
+    }
+
+    func cycleRepeat() {
+        queue.async { [weak self] in
+            self?.sendRepeatCycle()
+        }
+    }
+
     func focusActiveSource() {
         queue.async { [weak self] in
             self?.bringSourceForward()
         }
     }
 
-    private enum Transport { case playPause, next, previous }
+    private enum Transport { case playPause, next, previous, pause }
 
     private func poll() {
         let running = Set(
@@ -129,6 +147,7 @@ final class ExternalNowPlayingMonitor {
             case .playPause: verb = "playpause"
             case .next: verb = "next track"
             case .previous: verb = "previous track"
+            case .pause: verb = "pause"
             }
             _ = runScript(
                 source: "spotify",
@@ -144,6 +163,7 @@ final class ExternalNowPlayingMonitor {
                 case .playPause: ytmBridge?.send(YtmBridgeCommand(action: "playPause"))
                 case .next: ytmBridge?.send(YtmBridgeCommand(action: "next"))
                 case .previous: ytmBridge?.send(YtmBridgeCommand(action: "previous"))
+                case .pause: ytmBridge?.send(YtmBridgeCommand(action: "pause"))
                 }
             } else {
                 sendYouTubeTransport(command)
@@ -188,6 +208,94 @@ final class ExternalNowPlayingMonitor {
         case .youtubeMusic:
             if ytmBridge?.connected == true {
                 ytmBridge?.send(YtmBridgeCommand(action: "volume", volume: clamped))
+            }
+        }
+    }
+
+    private func sendStop() {
+        guard let latest else { return }
+        switch latest.source {
+        case .spotify:
+            guard isRunning("com.spotify.client"), !backoff.isDenied("spotify") else { return }
+            _ = runScript(
+                source: "spotify",
+                """
+                tell application "Spotify"
+                  pause
+                  set player position to 0
+                end tell
+                """
+            )
+        case .youtubeMusic:
+            if ytmBridge?.connected == true {
+                ytmBridge?.send(YtmBridgeCommand(action: "stop"))
+            } else {
+                sendYouTubeStop()
+            }
+        }
+        poll()
+    }
+
+    private func sendShuffleToggle() {
+        guard let latest else { return }
+        switch latest.source {
+        case .spotify:
+            guard isRunning("com.spotify.client"), !backoff.isDenied("spotify") else { return }
+            _ = runScript(
+                source: "spotify",
+                """
+                tell application "Spotify"
+                  set shuffling to not shuffling
+                end tell
+                """
+            )
+        case .youtubeMusic:
+            if ytmBridge?.connected == true {
+                ytmBridge?.send(YtmBridgeCommand(action: "shuffle"))
+            } else {
+                sendYouTubeJSClick("document.querySelector(\"ytmusic-player-bar .shuffle, ytmusic-player-bar [aria-label*='Shuffle']\")?.click()")
+            }
+        }
+        poll()
+    }
+
+    private func sendRepeatCycle() {
+        guard let latest else { return }
+        switch latest.source {
+        case .spotify:
+            guard isRunning("com.spotify.client"), !backoff.isDenied("spotify") else { return }
+            _ = runScript(
+                source: "spotify",
+                """
+                tell application "Spotify"
+                  set repeating to not repeating
+                end tell
+                """
+            )
+        case .youtubeMusic:
+            if ytmBridge?.connected == true {
+                ytmBridge?.send(YtmBridgeCommand(action: "repeat"))
+            } else {
+                sendYouTubeJSClick("document.querySelector(\"ytmusic-player-bar .repeat, ytmusic-player-bar [aria-label*='Repeat']\")?.click()")
+            }
+        }
+        poll()
+    }
+
+    private func sendYouTubeStop() {
+        sendYouTubeJSClick(
+            "(function(){ const v=document.querySelector('video'); if(v){ v.pause(); v.currentTime=0; } else { document.querySelector('#play-pause-button, .play-pause-button')?.click(); } })()"
+        )
+    }
+
+    private func sendYouTubeJSClick(_ javascript: String) {
+        let running = Set(
+            NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        )
+        for browser in Self.browsers where running.contains(browser.bundle) {
+            if backoff.isDenied(browser.source) { continue }
+            if executeYouTubeJS(browser, javascript) != nil {
+                return
             }
         }
     }
@@ -263,7 +371,9 @@ final class ExternalNowPlayingMonitor {
               set trackDuration to duration of current track
               set trackPosition to player position
               set trackVolume to sound volume
-              return playerState & "|" & trackName & "|" & trackArtist & "|" & trackDuration & "|" & trackPosition & "|" & trackVolume
+              set trackShuffle to shuffling
+              set trackRepeat to repeating
+              return playerState & "|" & trackName & "|" & trackArtist & "|" & trackDuration & "|" & trackPosition & "|" & trackVolume & "|" & trackShuffle & "|" & trackRepeat
             end tell
             """
         ) else {
@@ -296,6 +406,8 @@ final class ExternalNowPlayingMonitor {
                 js = "document.querySelector('.next-button, ytmusic-player-bar .next-button')?.click()"
             case .previous:
                 js = "document.querySelector('.previous-button, ytmusic-player-bar .previous-button')?.click()"
+            case .pause:
+                js = "(function(){ const v=document.querySelector('video'); if(v && !v.paused){ document.querySelector('#play-pause-button, .play-pause-button, ytmusic-player-bar #play-pause-button')?.click(); } })()"
             }
             if executeYouTubeJS(browser, js) != nil {
                 return

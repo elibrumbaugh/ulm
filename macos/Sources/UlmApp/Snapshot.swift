@@ -2,12 +2,74 @@ import AppKit
 import SwiftUI
 import UlmCore
 
-enum Snapshot {
-    static func captureAll(controller: PlayerController, to directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        controller.scale = .one
-        seedDemo(controller)
+enum SnapshotMode: String {
+    case all
+    case local
+    case companion
+}
 
+enum SnapshotSkin: String {
+    case bone
+    case charcoal
+}
+
+enum Snapshot {
+    static func mode(from args: [String]) -> SnapshotMode {
+        if let index = args.firstIndex(of: "--snapshot-mode"), args.indices.contains(index + 1) {
+            return SnapshotMode(rawValue: args[index + 1]) ?? .all
+        }
+        return .all
+    }
+
+    static func skin(from args: [String]) -> SnapshotSkin {
+        if let index = args.firstIndex(of: "--snapshot-skin"), args.indices.contains(index + 1) {
+            return SnapshotSkin(rawValue: args[index + 1]) ?? .bone
+        }
+        return .bone
+    }
+
+    static func captureAll(
+        controller: PlayerController,
+        to directory: URL,
+        mode: SnapshotMode = .all,
+        skin: SnapshotSkin = .bone
+    ) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        controller.snapshotLocked = true
+        controller.followExternal = true
+        controller.preferredSource = .auto
+        controller.companion = nil
+        controller.scale = .one
+        controller.applyAppearance(skin == .charcoal ? .charcoal : .bone)
+        seedDemo(controller)
+        _ = controller.engine.stop()
+        controller.companion = nil
+
+        if mode == .all || mode == .local {
+            try captureLocal(controller: controller, to: directory)
+        }
+        if mode == .all || mode == .companion {
+            try captureCompanion(controller: controller, to: directory)
+        }
+        if mode == .all {
+            try captureSettings(controller: controller, to: directory)
+            controller.companion = nil
+            controller.preferredSource = .local
+            _ = controller.engine.play()
+            try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
+            try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
+            try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
+        }
+        controller.companion = nil
+        controller.scale = .one
+        controller.applyAppearance(.bone)
+    }
+
+    private static func captureLocal(controller: PlayerController, to directory: URL) throws {
+        controller.companion = nil
+        controller.preferredSource = .local
+        _ = controller.engine.play()
+        controller.scale = .one
         let main = MainPlayerView(controller: controller)
         try write(view: main, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("main.png"))
 
@@ -25,6 +87,9 @@ enum Snapshot {
             to: directory.appendingPathComponent("playlist.png")
         )
 
+        controller.scale = .oneHalf
+        try write(view: main, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("main-1.5x.png"))
+
         controller.scale = .two
         try write(view: main, size: NSSize(width: 550, height: 232), to: directory.appendingPathComponent("main-2x.png"))
         controller.mainShaded = true
@@ -37,26 +102,34 @@ enum Snapshot {
             to: directory.appendingPathComponent("playlist-2x.png")
         )
         controller.scale = .one
-
-        let settings = SettingsModel(player: controller)
-        let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 980)
-        try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
-
-        try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
-        try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
-        try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
-        controller.applyAppearance(.bone)
-        controller.scale = .two
         _ = controller.engine.stop()
+    }
+
+    private static func captureCompanion(controller: PlayerController, to directory: URL) throws {
+        _ = controller.engine.stop()
+        controller.followExternal = true
+        controller.preferredSource = .spotify
         controller.companion = ExternalTrack(
             source: .spotify,
             title: "Nude",
             artist: "Radiohead",
+            album: "In Rainbows",
             durationSecs: 255,
             positionSecs: 72,
-            playing: true
+            playing: true,
+            shuffle: true,
+            repeatMode: .all
         )
+        let main = MainPlayerView(controller: controller)
+        let eq = EqualizerView(controller: controller)
+        let playlist = PlaylistView(controller: controller)
+
+        controller.applyAppearance(.bone)
+        controller.scale = .one
+        try write(view: main, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("companion-disabled-bone-1x.png"))
+        controller.scale = .oneHalf
+        try write(view: main, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("companion-disabled-bone-1.5x.png"))
+        controller.scale = .two
         try write(
             view: main,
             size: NSSize(width: 550, height: 232),
@@ -67,6 +140,11 @@ enum Snapshot {
             size: NSSize(width: 550, height: 232),
             to: directory.appendingPathComponent("companion-eq-2x.png")
         )
+        try write(
+            view: playlist,
+            size: NSSize(width: 550, height: 232),
+            to: directory.appendingPathComponent("companion-playlist-2x.png")
+        )
         controller.visMode = .vu
         try write(
             view: main,
@@ -74,8 +152,28 @@ enum Snapshot {
             to: directory.appendingPathComponent("companion-vu-2x.png")
         )
         controller.visMode = .spectrum
-        controller.companion = nil
+
+        controller.applyAppearance(.charcoal)
         controller.scale = .one
+        try write(view: main, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("companion-disabled-charcoal-1x.png"))
+        controller.scale = .oneHalf
+        try write(view: main, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("companion-disabled-charcoal-1.5x.png"))
+        controller.scale = .two
+        try write(view: main, size: NSSize(width: 550, height: 232), to: directory.appendingPathComponent("companion-disabled-charcoal-2x.png"))
+        controller.applyAppearance(.bone)
+        controller.companion = nil
+        controller.preferredSource = .auto
+        controller.scale = .one
+    }
+
+    private static func captureSettings(controller: PlayerController, to directory: URL) throws {
+        controller.companion = nil
+        controller.applyAppearance(.bone)
+        let settings = SettingsModel(player: controller)
+        let host = NSHostingView(rootView: SettingsView(model: settings))
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1480)
+        try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
+        try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings-ytm.png"))
     }
 
     private static func seedDemo(_ controller: PlayerController) {

@@ -24,6 +24,8 @@ public struct ExternalTrack: Equatable, Sendable {
     public var playing: Bool
     public var volume: Double?
     public var liked: Bool?
+    public var shuffle: Bool?
+    public var repeatMode: CompanionRepeatMode?
 
     public init(
         source: ExternalSource,
@@ -34,7 +36,9 @@ public struct ExternalTrack: Equatable, Sendable {
         positionSecs: Double? = nil,
         playing: Bool = false,
         volume: Double? = nil,
-        liked: Bool? = nil
+        liked: Bool? = nil,
+        shuffle: Bool? = nil,
+        repeatMode: CompanionRepeatMode? = nil
     ) {
         self.source = source
         self.title = title
@@ -45,6 +49,8 @@ public struct ExternalTrack: Equatable, Sendable {
         self.playing = playing
         self.volume = volume
         self.liked = liked
+        self.shuffle = shuffle
+        self.repeatMode = repeatMode
     }
 
     public var sourceLine: String {
@@ -142,6 +148,8 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
     var durationMs: Double?
     var position: Double?
     var volume: Double?
+    var shuffle: Bool?
+    var repeatMode: CompanionRepeatMode?
 
     if text.contains("|") {
         let parts = text.split(separator: "|", omittingEmptySubsequences: false).map {
@@ -156,6 +164,8 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
         if parts.count > 5, let rawVolume = Double(parts[5]) {
             volume = spotifyVolumeFraction(rawVolume)
         }
+        if parts.count > 6 { shuffle = parseLooseBool(parts[6]) }
+        if parts.count > 7 { repeatMode = CompanionRepeatMode.fromSpotify(parts[7]) }
     } else {
         for line in text.split(whereSeparator: \.isNewline) {
             let pair = line.split(separator: "=", maxSplits: 1).map {
@@ -177,6 +187,10 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
                 if let rawVolume = Double(pair[1]) {
                     volume = spotifyVolumeFraction(rawVolume)
                 }
+            case "shuffling", "shuffle":
+                shuffle = parseLooseBool(pair[1])
+            case "repeating", "repeat":
+                repeatMode = CompanionRepeatMode.fromSpotify(pair[1])
             default:
                 break
             }
@@ -193,8 +207,18 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
         durationSecs: durationSecs,
         positionSecs: position,
         playing: playing,
-        volume: volume
+        volume: volume,
+        shuffle: shuffle,
+        repeatMode: repeatMode
     )
+}
+
+func parseLooseBool(_ raw: String) -> Bool? {
+    switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case "true", "yes", "1": return true
+    case "false", "no", "0": return false
+    default: return nil
+    }
 }
 
 /// Parse a YouTube Music tab or window title into title and artist.

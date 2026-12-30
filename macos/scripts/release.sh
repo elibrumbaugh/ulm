@@ -57,6 +57,22 @@ die() {
   exit 1
 }
 
+assert_zip_clean() {
+  local zip_path="$1"
+  [[ -f "$zip_path" ]] || return 0
+  if command -v zipinfo >/dev/null 2>&1; then
+    if zipinfo -1 "$zip_path" | grep -E '(^|/)\._' >/dev/null; then
+      die "zip contains AppleDouble entries: $zip_path"
+    fi
+  elif command -v unzip >/dev/null 2>&1; then
+    if unzip -Z1 "$zip_path" | grep -E '(^|/)\._' >/dev/null; then
+      die "zip contains AppleDouble entries: $zip_path"
+    fi
+  else
+    die "need zipinfo or unzip to verify $zip_path has no AppleDouble entries"
+  fi
+}
+
 cleanup() {
   if [[ -n "${MOUNT}" ]]; then
     if [[ -d "$MOUNT" ]]; then
@@ -415,7 +431,7 @@ sign_app "$APP"
 
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   step "Submitting Ulm.app for notarization"
-  ditto -c -k --keepParent "$APP" "$NOTARY_ZIP"
+  ditto -c -k --norsrc --keepParent "$APP" "$NOTARY_ZIP"
   notarize_and_staple "$NOTARY_ZIP" "$APP"
 else
   step "Skipping notarization (--skip-notarize)"
@@ -423,7 +439,9 @@ fi
 
 step "Writing $(basename "$ZIP_OUT")"
 rm -f "$ZIP_OUT"
-ditto -c -k --keepParent "$APP" "$ZIP_OUT"
+COPYFILE_DISABLE=1 ditto -c -k --norsrc --keepParent "$APP" "$ZIP_OUT"
+assert_zip_clean "$ZIP_OUT"
+assert_zip_clean "$NOTARY_ZIP"
 
 build_dmg "$APP" "$DMG_OUT"
 

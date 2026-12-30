@@ -117,12 +117,17 @@ struct SettingsView: View {
                     Text(model.ytmBridgeNote)
                         .font(.system(size: 12))
                         .foregroundStyle(model.muted)
-                    Text("Load the unpacked extension from extensions/ytm-bridge (also copied into Ulm.app/Contents/Resources/extensions/ytm-bridge):")
+                    Text("1. Reveal the extension folder.\n2. Open chrome://extensions, arc://extensions, brave://extensions, or edge://extensions.\n3. Turn on Developer mode.\n4. Choose Load unpacked and select the revealed ytm-bridge folder.\n5. Open music.youtube.com.")
                         .font(.system(size: 12))
                         .foregroundStyle(model.muted)
-                    Text("1. Open chrome://extensions, arc://extensions, brave://extensions, or edge://extensions\n2. Turn on Developer mode\n3. Load unpacked and choose the ytm-bridge folder\n4. Open music.youtube.com")
-                        .font(.system(size: 12))
+                    HStack(spacing: RamsTokens.grid8) {
+                        Button("Reveal Extension Folder") { model.revealYtmBridgeFolder() }
+                        Button("Copy Path") { model.copyYtmBridgePath() }
+                    }
+                    Text(model.ytmBridgePath)
+                        .font(.system(size: 11).monospaced())
                         .foregroundStyle(model.muted)
+                        .textSelection(.enabled)
                     Text("If the extension is not installed, Ulm keeps the existing AppleScript fallback.")
                         .font(.system(size: 12))
                         .foregroundStyle(model.muted)
@@ -213,6 +218,7 @@ final class SettingsModel: ObservableObject {
     @Published var autoHideEq: Bool
     @Published var globalHotkeys: Bool
     @Published var ytmBridgeNote: String
+    @Published var ytmBridgePath: String
     @Published var spotifyNeedsReconnect: Bool
 
     weak var player: PlayerController?
@@ -257,6 +263,7 @@ final class SettingsModel: ObservableObject {
         autoHideEq = player.autoHideEqInCompanion
         globalHotkeys = player.globalHotkeysEnabled
         ytmBridgeNote = player.ytmBridgeNote
+        ytmBridgePath = Self.ytmBridgeFolderPath()
         spotifyNeedsReconnect = player.spotifySession.needsReconnect
     }
 
@@ -302,8 +309,31 @@ final class SettingsModel: ObservableObject {
         autoHideEq = player.autoHideEqInCompanion
         globalHotkeys = player.globalHotkeysEnabled
         ytmBridgeNote = player.ytmBridgeNote
+        ytmBridgePath = Self.ytmBridgeFolderPath()
         spotifyNeedsReconnect = player.spotifySession.needsReconnect
         onChromeChange?()
+    }
+
+    func revealYtmBridgeFolder() {
+        let path = Self.ytmBridgeFolderPath()
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    func copyYtmBridgePath() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Self.ytmBridgeFolderPath(), forType: .string)
+    }
+
+    static func ytmBridgeFolderPath() -> String {
+        let candidates = ytmBridgeFolderCandidates(
+            bundleResourcePath: Bundle.main.resourceURL?.path,
+            bundleParentPath: Bundle.main.bundleURL.deletingLastPathComponent().path,
+            currentDirectory: FileManager.default.currentDirectoryPath
+        )
+        for path in candidates where FileManager.default.fileExists(atPath: path) {
+            return path
+        }
+        return candidates.first ?? "extensions/ytm-bridge"
     }
 
     func applyMenuBar(_ value: Bool) {

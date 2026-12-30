@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let hotkeys = GlobalHotkeys()
     let menuBar = MenuBarController()
     var ulmHidden = false
+    var pendingOpenURLs: [URL] = []
+    var didFinishLaunching = false
+    var lastSkinAlert: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -42,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         controller.onChange = { [weak self] in
             self?.redraw()
+        }
+        controller.onSkinLoadFailed = { [weak self] message in
+            self?.presentSkinFailure(message)
         }
         controller.onEqAutoHide = { [weak self] hide in
             guard let self else { return }
@@ -127,6 +133,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.tick()
             }
         }
+        didFinishLaunching = true
+        if !pendingOpenURLs.isEmpty {
+            controller.openPaths(pendingOpenURLs, append: false)
+            pendingOpenURLs.removeAll()
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if didFinishLaunching {
+            controller.openPaths(urls, append: controller.engine.playlistLength > 0)
+        } else {
+            pendingOpenURLs.append(contentsOf: urls)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -178,9 +197,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setEnabled(controller.globalHotkeysEnabled)
         menuBar.setEnabled(controller.menuBarEnabled)
         nowPlaying.publish()
-        if let error = controller.lastError {
-            mainWC.window?.title = error
-        }
+    }
+
+    private func presentSkinFailure(_ message: String) {
+        lastSkinAlert = message
+        let alert = NSAlert()
+        alert.messageText = "Could not load skin"
+        alert.informativeText = "Ulm restored Ulm Studio. Choose another .wsz archive or ulm-skin folder."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+        lastSkinAlert = nil
+        controller.lastError = nil
     }
 
     private func handleMain(_ action: String) {
@@ -196,16 +224,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "pause":
             controller.pauseLocalOrCompanion()
         case "stop":
-            if !controller.showingCompanion {
-                _ = controller.engine.stop()
-            }
+            controller.stopPlayback()
+            return
         case "next":
             controller.nextTrack()
         case "shuffle":
-            controller.engine.shuffle.toggle()
+            controller.toggleShuffle()
+            return
         case "repeat":
-            _ = controller.engine.cycleRepeat()
+            controller.cycleRepeat()
+            return
         case "eqwin":
+            guard controller.controlMatrix.equalizer.enabled else { return }
             toggleWindow(.equalizer)
         case "plwin":
             toggleWindow(.playlist)
@@ -249,8 +279,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "close":
             toggleWindow(.playlist)
         case "add":
+            guard controller.controlMatrix.playlistAdd.enabled else { return }
             presentOpenPanel(append: true, controller: controller, restore: playlistWC.window)
         case "rem":
+            guard controller.controlMatrix.playlistRemove.enabled else { return }
             if controller.model.rows.indices.contains(controller.selectedPlaylistIndex) {
                 _ = controller.engine.playlistRemove(controller.selectedPlaylistIndex)
                 controller.selectedPlaylistIndex = min(
@@ -259,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         case "clear":
+            guard controller.controlMatrix.playlistClear.enabled else { return }
             _ = controller.engine.playlistClear()
             controller.selectedPlaylistIndex = 0
         default:
@@ -282,6 +315,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         appMenu.addItem(NSMenuItem.separator())
+        let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu(title: "Services")
+        servicesItem.submenu = servicesMenu
+        appMenu.addItem(servicesItem)
+        NSApp.servicesMenu = servicesMenu
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: "Hide Ulm", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = NSMenuItem(
+            title: "Hide Others",
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthers)
+        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit Ulm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
 
@@ -291,6 +340,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileMenu.addItem(withTitle: "Open…", action: #selector(openFiles), keyEquivalent: "o")
         fileMenu.addItem(withTitle: "Load Skin…", action: #selector(loadSkin), keyEquivalent: "")
         fileMenu.addItem(withTitle: "Jump to Track…", action: #selector(openJump), keyEquivalent: "j")
+        fileMenu.addItem(NSMenuItem.separator())
+        fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
 
         let editItem = NSMenuItem()
@@ -335,6 +386,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let windowItem = NSMenuItem()
         menu.addItem(windowItem)
         let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(NSMenuItem.separator())
         let alwaysItem = NSMenuItem(
             title: "Always on Top",
             action: #selector(toggleAlwaysOnTop),
@@ -345,32 +399,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alwaysOnTopItem = alwaysItem
         windowMenu.addItem(alwaysItem)
         windowMenu.addItem(NSMenuItem.separator())
-        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         windowItem.submenu = windowMenu
         NSApp.windowsMenu = windowMenu
 
+        let helpItem = NSMenuItem()
+        menu.addItem(helpItem)
+        let helpMenu = NSMenu(title: "Help")
+        helpMenu.addItem(withTitle: "Ulm Help", action: #selector(openHelp), keyEquivalent: "?")
+        helpItem.submenu = helpMenu
+        NSApp.helpMenu = helpMenu
+
         NSApp.mainMenu = menu
-        NSApp.mainMenu?.items.forEach { item in
-            if item.submenu?.title == "Edit" {
-                item.submenu?.items.forEach { menuItem in
-                    if menuItem.action == #selector(editCut)
-                        || menuItem.action == #selector(editCopy)
-                        || menuItem.action == #selector(editPaste) {
-                        menuItem.target = self
-                    } else {
-                        menuItem.target = nil
-                    }
-                }
-                return
-            }
-            item.submenu?.items.forEach { menuItem in
-                menuItem.target = self
-                menuItem.submenu?.items.forEach { $0.target = self }
+
+        appMenu.items.forEach { item in
+            if item.action == #selector(openSettings) {
+                item.target = self
+            } else if item.submenu == nil {
+                item.target = NSApp
             }
         }
-        appMenu.items.first?.target = NSApp
-        appMenu.items.last?.target = NSApp
-        windowMenu.items.last?.target = nil
+        fileMenu.items.forEach { item in
+            if item.action == #selector(NSWindow.performClose(_:)) {
+                item.target = nil
+            } else {
+                item.target = self
+            }
+        }
         editMenu.items.forEach { menuItem in
             if menuItem.action == #selector(editCut)
                 || menuItem.action == #selector(editCopy)
@@ -379,6 +434,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 menuItem.target = nil
             }
+        }
+        viewMenu.items.forEach { item in
+            item.target = self
+            item.submenu?.items.forEach { $0.target = self }
+        }
+        windowMenu.items.forEach { item in
+            if item.action == #selector(toggleAlwaysOnTop) {
+                item.target = self
+            } else {
+                item.target = nil
+            }
+        }
+        helpMenu.items.forEach { $0.target = self }
+    }
+
+    @objc func openHelp() {
+        if let url = URL(string: "https://github.com/elibrumbaugh/ulm") {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -460,8 +533,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if event.modifierFlags.contains(.option) {
             switch chars {
             case "g":
-                toggleWindow(.equalizer)
-                controller.refresh()
+                if controller.controlMatrix.equalizer.enabled {
+                    toggleWindow(.equalizer)
+                    controller.refresh()
+                }
                 return true
             case "e":
                 toggleWindow(.playlist)
@@ -479,15 +554,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "c":
             controller.pauseLocalOrCompanion()
         case "v":
-            if !controller.showingCompanion {
-                _ = controller.engine.stop()
-            }
+            controller.stopPlayback()
         case "b":
             controller.nextTrack()
         case "s":
-            controller.engine.shuffle.toggle()
+            controller.toggleShuffle()
         case "r":
-            _ = controller.engine.cycleRepeat()
+            controller.cycleRepeat()
         case "l":
             controller.toggleLike()
             return true
