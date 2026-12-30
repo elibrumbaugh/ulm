@@ -182,7 +182,7 @@ Ulm can follow a `music.youtube.com` tab through a Manifest V3 extension named *
 3. Choose **Load unpacked** and select the `ytm-bridge` folder.
 4. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`.
 
-If the extension is not installed, Ulm keeps the AppleScript fallback. Settings shows a YouTube Music Bridge status row. The toolbar popup is shown in [`docs/renders/extension-popup.png`](docs/renders/extension-popup.png).
+If the extension is not installed, Ulm keeps the AppleScript fallback. Settings shows a YouTube Music Bridge status row. Popup proofs: [`docs/renders/extension-popup-connected.png`](docs/renders/extension-popup-connected.png), [`docs/renders/extension-popup-offline.png`](docs/renders/extension-popup-offline.png), [`docs/renders/extension-popup-idle.png`](docs/renders/extension-popup-idle.png).
 
 ## Keyboard shortcuts
 

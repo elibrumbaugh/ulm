@@ -29,7 +29,7 @@ Host access is limited to `https://music.youtube.com/*` and
 
 ## Icons
 
-Toolbar and store icons are generated from the Ulm app icon:
+Toolbar and store icons come from the Ulm master in `design/icon/`. The 16, 32, and 48 px cuts are pixel-aligned so the grille stays crisp:
 
 ```bash
 python3 extensions/ytm-bridge/scripts/generate_icons.py
