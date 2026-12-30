@@ -1401,7 +1401,7 @@ dependencies = [
 
 [[package]]
 name = "ulm-audio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cpal",
  "symphonia",
@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "ulm-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "tempfile",
@@ -1425,14 +1425,14 @@ dependencies = [
 
 [[package]]
 name = "ulm-dsp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "ulm-ffi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cbindgen",
  "tempfile",
@@ -1444,14 +1444,14 @@ dependencies = [
 
 [[package]]
 name = "ulm-playlist"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "ulm-skin"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "serde",
@@ -1463,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "ulm-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fontdue",
  "image",

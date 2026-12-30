@@ -4,49 +4,15 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
-	<key>CFBundleExecutable</key>
-	<string>Ulm</string>
-	<key>CFBundleIconFile</key>
-	<string>Ulm</string>
-	<key>CFBundleIdentifier</key>
-	<string>design.ulm.player</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>Ulm</string>
 	<key>CFBundleDisplayName</key>
 	<string>Ulm</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 Eli Brumbaugh</string>
-	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
-	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-	<key>NSSupportsAutomaticGraphicsSwitching</key>
-	<true/>
-	<key>NSAppleEventsUsageDescription</key>
-	<string>Ulm reads Now Playing from Spotify and YouTube Music when local playback is idle, and only if those apps are already running.</string>
-	<key>NSAudioCaptureUsageDescription</key>
-	<string>Ulm reads audio from Spotify and browsers solely to drive its live visualizer.</string>
-	<key>NSDesktopFolderUsageDescription</key>
-	<string>Ulm opens audio files, playlists, and skins you choose from the Desktop.</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Ulm opens audio files, playlists, and skins you choose from Documents.</string>
-	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Ulm opens audio files, playlists, and skins you choose from Downloads.</string>
-	<key>NSMusicFolderUsageDescription</key>
-	<string>Ulm opens audio files and playlists you choose from Music.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>mp3</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>MP3 Audio</string>
 			<key>CFBundleTypeRole</key>
@@ -57,12 +23,13 @@
 			<array>
 				<string>public.mp3</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>mp3</string>
-			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>aac</string>
+				<string>m4a</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>AAC Audio</string>
 			<key>CFBundleTypeRole</key>
@@ -74,13 +41,12 @@
 				<string>public.aac-audio</string>
 				<string>public.mpeg-4-audio</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>aac</string>
-				<string>m4a</string>
-			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>flac</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>FLAC Audio</string>
 			<key>CFBundleTypeRole</key>
@@ -91,12 +57,12 @@
 			<array>
 				<string>org.xiph.flac</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>flac</string>
-			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>wav</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>WAVE Audio</string>
 			<key>CFBundleTypeRole</key>
@@ -107,12 +73,13 @@
 			<array>
 				<string>com.microsoft.waveform-audio</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>wav</string>
-			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>aiff</string>
+				<string>aif</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>AIFF Audio</string>
 			<key>CFBundleTypeRole</key>
@@ -124,13 +91,12 @@
 				<string>public.aiff-audio</string>
 				<string>public.aifc-audio</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>aiff</string>
-				<string>aif</string>
-			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>ogg</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>Ogg Vorbis Audio</string>
 			<key>CFBundleTypeRole</key>
@@ -141,12 +107,14 @@
 			<array>
 				<string>org.xiph.ogg</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>ogg</string>
-			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>m3u</string>
+				<string>m3u8</string>
+				<string>pls</string>
+			</array>
 			<key>CFBundleTypeName</key>
 			<string>Playlist</string>
 			<key>CFBundleTypeRole</key>
@@ -157,25 +125,57 @@
 			<array>
 				<string>public.m3u-playlist</string>
 			</array>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>m3u</string>
-				<string>m3u8</string>
-				<string>pls</string>
-			</array>
 		</dict>
 	</array>
+	<key>CFBundleExecutable</key>
+	<string>Ulm</string>
+	<key>CFBundleIconFile</key>
+	<string>Ulm</string>
+	<key>CFBundleIdentifier</key>
+	<string>design.ulm.player</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Ulm</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.1</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Ulm reads Now Playing from Spotify and YouTube Music when local playback is idle, and only if those apps are already running.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Ulm reads audio from Spotify and browsers solely to drive its live visualizer.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Ulm opens audio files, playlists, and skins you choose from the Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Ulm opens audio files, playlists, and skins you choose from Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Ulm opens audio files, playlists, and skins you choose from Downloads.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Eli Brumbaugh</string>
+	<key>NSMusicFolderUsageDescription</key>
+	<string>Ulm opens audio files and playlists you choose from Music.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.xiph.flac</string>
-			<key>UTTypeDescription</key>
-			<string>FLAC Audio</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.audio</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>FLAC Audio</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.xiph.flac</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -187,14 +187,14 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>org.xiph.ogg</string>
-			<key>UTTypeDescription</key>
-			<string>Ogg Audio</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.audio</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Ogg Audio</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.xiph.ogg</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
