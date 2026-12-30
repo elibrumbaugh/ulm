@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 import SwiftUI
 import UlmCore
 
@@ -620,42 +619,33 @@ enum Snapshot {
     }
 
     private static func drawBlurredWindowCorner() {
-        let canvas = NSSize(width: 520, height: 380)
-        let window = NSImage(size: canvas)
-        window.lockFocus()
-        NSColor.clear.setFill()
-        NSRect(origin: .zero, size: canvas).fill()
-        let rect = NSRect(x: 50, y: 50, width: 420, height: 280)
-        NSColor(srgbRed: 0.90, green: 0.88, blue: 0.84, alpha: 1).setFill()
+        // Soft generic window corner in the lower left. Drawn as offset copies so
+        // the snapshot does not depend on Core Image producing a visible bitmap.
+        let origin = NSPoint(x: -150, y: -70)
+        let size = NSSize(width: 460, height: 300)
+        for (dx, dy, alpha) in [
+            (0.0, 0.0, 0.22),
+            (3.0, 2.0, 0.16),
+            (-3.0, -2.0, 0.16),
+            (6.0, -3.0, 0.10),
+            (-5.0, 4.0, 0.10),
+        ] as [(CGFloat, CGFloat, CGFloat)] {
+            drawGenericWindow(
+                in: NSRect(x: origin.x + dx, y: origin.y + dy, width: size.width, height: size.height),
+                alpha: alpha
+            )
+        }
+    }
+
+    private static func drawGenericWindow(in rect: NSRect, alpha: CGFloat) {
+        NSColor(srgbRed: 0.90, green: 0.88, blue: 0.84, alpha: alpha).setFill()
         NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
-        NSColor(srgbRed: 0.76, green: 0.74, blue: 0.70, alpha: 1).setFill()
+        NSColor(srgbRed: 0.72, green: 0.70, blue: 0.66, alpha: alpha).setFill()
         NSRect(x: rect.minX, y: rect.maxY - 28, width: rect.width, height: 28).fill()
-        NSColor(srgbRed: 0.55, green: 0.53, blue: 0.50, alpha: 1).setFill()
+        NSColor(srgbRed: 0.48, green: 0.46, blue: 0.43, alpha: alpha).setFill()
         NSBezierPath(ovalIn: NSRect(x: rect.minX + 18, y: rect.maxY - 20, width: 10, height: 10)).fill()
         NSBezierPath(ovalIn: NSRect(x: rect.minX + 34, y: rect.maxY - 20, width: 10, height: 10)).fill()
         NSBezierPath(ovalIn: NSRect(x: rect.minX + 50, y: rect.maxY - 20, width: 10, height: 10)).fill()
-        window.unlockFocus()
-
-        guard
-            let tiff = window.tiffRepresentation,
-            let input = CIImage(data: tiff),
-            let filter = CIFilter(name: "CIGaussianBlur")
-        else {
-            return
-        }
-        filter.setValue(input, forKey: kCIInputImageKey)
-        filter.setValue(18.0, forKey: kCIInputRadiusKey)
-        guard let output = filter.outputImage else { return }
-        let context = CIContext(options: nil)
-        let extent = input.extent
-        guard let cgImage = context.createCGImage(output, from: extent) else { return }
-        let blurred = NSImage(cgImage: cgImage, size: canvas)
-        blurred.draw(
-            at: NSPoint(x: -90, y: -80),
-            from: .zero,
-            operation: .sourceOver,
-            fraction: 0.94
-        )
     }
 
     private static func writeTower(
