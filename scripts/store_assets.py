@@ -305,8 +305,14 @@ def shot_stack(tmp: Path, name: str, popup: Path | None, headline: str, support:
     im = Image.open(art_path)
     # Popup captures are 2x bitmaps. Show them at that pixel size on the
     # 1280 canvas, matching the previous store layout. The tower plate is
-    # already fitted to store pixels.
+    # already fitted to store pixels. Shrink only when the required gaps
+    # would otherwise clip the product.
     css_w, css_h = im.size
+    max_h = 800 - 48 - 40 - 12 - 28 - 32 - 32
+    if css_h > max_h:
+        scale = max_h / css_h
+        css_w = max(1, round(css_w * scale))
+        css_h = max_h
     css = f"""
 .stage {{
   width: 1280px;
