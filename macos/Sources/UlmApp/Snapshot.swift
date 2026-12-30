@@ -60,7 +60,11 @@ enum Snapshot {
         if mode == .all {
             controller.companion = nil
             controller.preferredSource = .local
-            _ = controller.engine.play()
+            // Reset demo state so companion captures don't leak a selection or position into the hero.
+            controller.selectedPlaylistIndex = 0
+            _ = controller.engine.playlistPlay(index: 0)
+            _ = controller.engine.render(frames: 4096)
+            _ = controller.engine.seek(seconds: 1.2)
             try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
             try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
             try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
@@ -251,7 +255,7 @@ enum Snapshot {
         let pad: CGFloat = 96
         let canvas = NSImage(size: NSSize(width: tower.size.width + pad * 2, height: tower.size.height + pad * 2))
         canvas.lockFocus()
-        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSColor(srgbRed: 250 / 255, green: 249 / 255, blue: 246 / 255, alpha: 1).setFill()
         NSRect(origin: .zero, size: canvas.size).fill()
         tower.draw(at: NSPoint(x: pad, y: pad), from: .zero, operation: .copy, fraction: 1)
         canvas.unlockFocus()
@@ -272,7 +276,7 @@ enum Snapshot {
         )
         let canvas = NSImage(size: size)
         canvas.lockFocus()
-        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSColor(srgbRed: 250 / 255, green: 249 / 255, blue: 246 / 255, alpha: 1).setFill()
         NSRect(origin: .zero, size: size).fill()
         bone.draw(at: NSPoint(x: pad, y: pad), from: .zero, operation: .copy, fraction: 1)
         charcoal.draw(
@@ -350,7 +354,7 @@ final class KeyStateStripView: NSView {
     var logicalSize: NSSize { NSSize(width: 560, height: 248) }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSColor(srgbRed: 250 / 255, green: 249 / 255, blue: 246 / 255, alpha: 1).setFill()
         bounds.fill()
         drawBand(dark: false, y: 8)
         drawBand(dark: true, y: 128)
