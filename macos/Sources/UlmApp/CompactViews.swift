@@ -299,11 +299,14 @@ class CompactChromeView: NSView {
         }
     }
 
-    func drawStudioTitle(_ wordmark: String, shaded: Bool, grille: Bool = true) {
+    func drawStudioTitle(_ wordmark: String, shaded: Bool, grille: Bool = true, mini: Bool = false) {
         let p = controller.palette
         StudioType.draw(wordmark, at: NSPoint(x: S(8), y: S(3)), color: p.tertiary, size: S(8), weight: .medium, tracking: S(1.6))
         if !shaded && grille {
             drawPerforation()
+        }
+        if mini {
+            drawMicroKey("mini", x: 227, label: "▪")
         }
         drawMicroKey("shade", x: 241, label: shaded ? "□" : "—")
         drawMicroKey("close", x: 255, label: "×")
@@ -312,7 +315,7 @@ class CompactChromeView: NSView {
     func drawPerforation() {
         controller.palette.line.setFill()
         for row in 0..<2 {
-            for col in 0..<14 {
+            for col in 0..<12 {
                 let x = S(168 + CGFloat(col) * 3)
                 let y = S(4.5 + CGFloat(row) * 3)
                 NSBezierPath(ovalIn: snapRect(NSRect(x: x, y: y, width: max(S(1), 1 / max(backingScale, 1)), height: max(S(1), 1 / max(backingScale, 1))))).fill()
@@ -437,7 +440,7 @@ final class MainPlayerView: CompactChromeView {
         let shaded = controller.mainShaded
         let height: CGFloat = shaded ? 14 : 116
         drawChassis(height: height)
-        drawStudioTitle("ULM", shaded: shaded)
+        drawStudioTitle("ULM", shaded: shaded, mini: true)
         drawSourcePill()
 
         if shaded {
@@ -615,11 +618,12 @@ final class MainPlayerView: CompactChromeView {
         stroke(NSRect(x: 0, y: 0, width: 275, height: height), p.ink)
         fill(NSRect(x: 1, y: 1, width: 273, height: 13), p.panel)
         PixelFont.draw("ULM", at: NSPoint(x: 6, y: 3), color: p.ink, size: 8)
+        drawKey("mini", rect: NSRect(x: 218, y: 2.5, width: 16, height: 9), label: "M", active: false)
         drawTitleKey("shade", x: 236, label: shaded ? "□" : "–")
         drawTitleKey("close", x: 254, label: "×")
         if shaded {
             PixelFont.draw(model.currentTitle, at: NSPoint(x: 36, y: 3), color: p.ink, size: 8)
-            PixelFont.draw(timeLabel(model), at: NSPoint(x: 186, y: 3), color: p.ok, size: 8)
+            PixelFont.draw(timeLabel(model), at: NSPoint(x: 168, y: 3), color: p.ok, size: 8)
             return
         }
         fill(NSRect(x: 8, y: 20, width: 62, height: 16), p.visBg)
@@ -860,6 +864,8 @@ final class MainPlayerView: CompactChromeView {
     override func mouseDown(with event: NSEvent) {
         let pt = logicalPoint(from: event)
         if pt.y <= 14 {
+            if studio, titleHit(pt, x: 227, width: 12) { onAction?("mini"); return }
+            if !studio, titleHit(pt, x: 218, width: 16) { onAction?("mini"); return }
             if titleHit(pt, x: studio ? 241 : 236, width: studio ? 12 : 16) { onAction?("shade"); return }
             if titleHit(pt, x: studio ? 255 : 254, width: studio ? 12 : 16) { onAction?("close"); return }
             if studio, hit(pt, NSRect(x: 40, y: 2.5, width: 48, height: 9)) {

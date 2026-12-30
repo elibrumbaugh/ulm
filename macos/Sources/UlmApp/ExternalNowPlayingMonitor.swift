@@ -373,7 +373,8 @@ final class ExternalNowPlayingMonitor {
               set trackVolume to sound volume
               set trackShuffle to shuffling
               set trackRepeat to repeating
-              return playerState & "|" & trackName & "|" & trackArtist & "|" & trackDuration & "|" & trackPosition & "|" & trackVolume & "|" & trackShuffle & "|" & trackRepeat
+              set trackArt to artwork url of current track
+              return playerState & "|" & trackName & "|" & trackArtist & "|" & trackDuration & "|" & trackPosition & "|" & trackVolume & "|" & trackShuffle & "|" & trackRepeat & "|" & trackArt
             end tell
             """
         ) else {
@@ -436,7 +437,9 @@ final class ExternalNowPlayingMonitor {
               const artist = bar.querySelector('.byline')?.textContent || '';
               const time = bar.querySelector('.time-info')?.textContent || '';
               const playing = !bar.querySelector('#play-pause-button[aria-label*=\"Pause\"], .play-pause-button[title*=\"Pause\"]');
-              return title + '\\t' + artist + '\\t' + time + '\\t' + playing;
+              const img = bar.querySelector('.image img, img.image, yt-img-shadow img, .thumbnail img, img');
+              const thumb = (img && (img.currentSrc || img.src)) || '';
+              return title + '\\t' + artist + '\\t' + time + '\\t' + playing + '\\t' + thumb;
             })()
             """
         ) {
@@ -456,13 +459,15 @@ final class ExternalNowPlayingMonitor {
                 if bits.count > 3 {
                     playing = bits[3].lowercased().contains("true")
                 }
+                let artwork = bits.count > 4 ? ytmHighResThumbnail(bits[4]) : ""
                 return ExternalTrack(
                     source: .youtubeMusic,
                     title: bits[0],
                     artist: artist.isEmpty ? parsed.artist : artist,
                     durationSecs: duration,
                     positionSecs: position,
-                    playing: playing
+                    playing: playing,
+                    artworkURL: artwork
                 )
             }
         }

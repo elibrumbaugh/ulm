@@ -26,6 +26,7 @@ public struct ExternalTrack: Equatable, Sendable {
     public var liked: Bool?
     public var shuffle: Bool?
     public var repeatMode: CompanionRepeatMode?
+    public var artworkURL: String
 
     public init(
         source: ExternalSource,
@@ -38,7 +39,8 @@ public struct ExternalTrack: Equatable, Sendable {
         volume: Double? = nil,
         liked: Bool? = nil,
         shuffle: Bool? = nil,
-        repeatMode: CompanionRepeatMode? = nil
+        repeatMode: CompanionRepeatMode? = nil,
+        artworkURL: String = ""
     ) {
         self.source = source
         self.title = title
@@ -51,6 +53,7 @@ public struct ExternalTrack: Equatable, Sendable {
         self.liked = liked
         self.shuffle = shuffle
         self.repeatMode = repeatMode
+        self.artworkURL = artworkURL
     }
 
     public var sourceLine: String {
@@ -150,6 +153,7 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
     var volume: Double?
     var shuffle: Bool?
     var repeatMode: CompanionRepeatMode?
+    var artworkURL = ""
 
     if text.contains("|") {
         let parts = text.split(separator: "|", omittingEmptySubsequences: false).map {
@@ -166,6 +170,7 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
         }
         if parts.count > 6 { shuffle = parseLooseBool(parts[6]) }
         if parts.count > 7 { repeatMode = CompanionRepeatMode.fromSpotify(parts[7]) }
+        if parts.count > 8 { artworkURL = parts[8] }
     } else {
         for line in text.split(whereSeparator: \.isNewline) {
             let pair = line.split(separator: "=", maxSplits: 1).map {
@@ -191,6 +196,8 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
                 shuffle = parseLooseBool(pair[1])
             case "repeating", "repeat":
                 repeatMode = CompanionRepeatMode.fromSpotify(pair[1])
+            case "artwork", "artwork url":
+                artworkURL = pair[1]
             default:
                 break
             }
@@ -209,7 +216,8 @@ public func parseSpotifyOutput(_ raw: String) -> ExternalTrack? {
         playing: playing,
         volume: volume,
         shuffle: shuffle,
-        repeatMode: repeatMode
+        repeatMode: repeatMode,
+        artworkURL: artworkURL
     )
 }
 

@@ -59,6 +59,9 @@ enum Snapshot {
             try captureKeyStates(controller: controller, to: directory)
         }
         if mode == .all {
+            try captureMini(controller: controller, to: directory)
+        }
+        if mode == .all {
             controller.companion = nil
             controller.preferredSource = .local
             // Reset demo state so companion captures don't leak a selection or position into the hero.
@@ -218,7 +221,7 @@ enum Snapshot {
         SettingsModel.playerSnapshotPath = true
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1580)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1680)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings-ytm.png"))
         SettingsModel.playerSnapshotPath = false
@@ -412,6 +415,157 @@ enum Snapshot {
         try data.write(to: url)
     }
 
+    private static func captureMini(controller: PlayerController, to directory: URL) throws {
+        controller.companion = nil
+        controller.preferredSource = .local
+        _ = controller.engine.play()
+        _ = controller.engine.seek(seconds: 48)
+        let art = abstractArtTile(seed: 3)
+        let placeholder: NSImage? = nil
+
+        let boardPad: CGFloat = 36
+        let colGap: CGFloat = 28
+        let rowGap: CGFloat = 36
+        let layouts = MiniLayout.allCases
+        let sizes = MiniSize.allCases
+
+        func columnWidth(layout: MiniLayout) -> CGFloat {
+            CGFloat(miniWindowSize(layout: layout, size: .large).width)
+        }
+
+        let boneWidth = layouts.reduce(CGFloat(0)) { $0 + columnWidth(layout: $1) } + colGap * 2
+        let boardWidth = boardPad * 2 + boneWidth + 48 + boneWidth
+        var boardHeight = boardPad * 2 + 28
+        for size in sizes {
+            var rowH: CGFloat = 0
+            for layout in layouts {
+                rowH = max(rowH, CGFloat(miniWindowSize(layout: layout, size: size).height))
+            }
+            boardHeight += rowH + rowGap
+        }
+        boardHeight += 160 + 28
+
+        let board = NSImage(size: NSSize(width: boardWidth, height: boardHeight))
+        board.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: board.size).fill()
+
+        func drawSkin(dark: Bool, originX: CGFloat) throws {
+            controller.applyAppearance(dark ? .charcoal : .bone)
+            StudioType.draw(
+                dark ? "CHARCOAL" : "BONE",
+                at: NSPoint(x: originX, y: boardHeight - boardPad - 14),
+                color: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1),
+                size: 11,
+                weight: .medium,
+                tracking: 1.4
+            )
+            var yTop = boardPad + 28
+            for size in sizes {
+                var x = originX
+                var rowH: CGFloat = 0
+                for layout in layouts {
+                    let dim = miniWindowSize(layout: layout, size: size)
+                    controller.mini.layout = layout
+                    controller.mini.size = size
+                    let view = MiniPlayerView(controller: controller)
+                    view.art = art
+                    let image = try Snapshot.image(of: view, size: NSSize(width: dim.width, height: dim.height))
+                    let drawY = boardHeight - yTop - CGFloat(dim.height)
+                    image.draw(
+                        at: NSPoint(x: x, y: drawY),
+                        from: .zero,
+                        operation: .copy,
+                        fraction: 1
+                    )
+                    x += columnWidth(layout: layout) + colGap
+                    rowH = max(rowH, CGFloat(dim.height))
+                }
+                yTop += rowH + rowGap
+            }
+        }
+
+        try drawSkin(dark: false, originX: boardPad)
+        try drawSkin(dark: true, originX: boardPad + boneWidth + 48)
+
+        let footerY = boardPad
+        controller.applyAppearance(.bone)
+        controller.mini.layout = .tile
+        controller.mini.size = .medium
+        let bonePlaceholder = MiniPlayerView(controller: controller)
+        bonePlaceholder.art = placeholder
+        try Snapshot.image(of: bonePlaceholder, size: NSSize(width: 160, height: 160))
+            .draw(at: NSPoint(x: boardPad, y: footerY), from: .zero, operation: .copy, fraction: 1)
+        let boneHover = MiniPlayerView(controller: controller)
+        boneHover.art = art
+        boneHover.snapshotHover = true
+        boneHover.hoverProgress = 1
+        try Snapshot.image(of: boneHover, size: NSSize(width: 160, height: 160))
+            .draw(at: NSPoint(x: boardPad + 180, y: footerY), from: .zero, operation: .copy, fraction: 1)
+
+        controller.applyAppearance(.charcoal)
+        let charcoalPlaceholder = MiniPlayerView(controller: controller)
+        charcoalPlaceholder.art = placeholder
+        try Snapshot.image(of: charcoalPlaceholder, size: NSSize(width: 160, height: 160))
+            .draw(at: NSPoint(x: boardPad + boneWidth + 48, y: footerY), from: .zero, operation: .copy, fraction: 1)
+        let charcoalHover = MiniPlayerView(controller: controller)
+        charcoalHover.art = art
+        charcoalHover.snapshotHover = true
+        charcoalHover.hoverProgress = 1
+        try Snapshot.image(of: charcoalHover, size: NSSize(width: 160, height: 160))
+            .draw(at: NSPoint(x: boardPad + boneWidth + 48 + 180, y: footerY), from: .zero, operation: .copy, fraction: 1)
+
+        board.unlockFocus()
+        try writeImage(board, to: directory.appendingPathComponent("mini-board.png"))
+
+        controller.applyAppearance(.bone)
+        controller.mini.layout = .tile
+        controller.mini.size = .medium
+        let tile = MiniPlayerView(controller: controller)
+        tile.art = art
+        let tileImage = try Snapshot.image(of: tile, size: NSSize(width: 160, height: 160))
+        let desktop = NSImage(size: NSSize(width: 960, height: 600))
+        desktop.lockFocus()
+        NSColor(srgbRed: 214 / 255, green: 210 / 255, blue: 202 / 255, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 960, height: 600).fill()
+        NSColor(srgbRed: 198 / 255, green: 193 / 255, blue: 184 / 255, alpha: 1).setFill()
+        NSRect(x: 0, y: 568, width: 960, height: 32).fill()
+        tileImage.draw(at: NSPoint(x: 748, y: 48), from: .zero, operation: .copy, fraction: 1)
+        desktop.unlockFocus()
+        try writeImage(desktop, to: directory.appendingPathComponent("mini-on-desktop.png"))
+
+        controller.mini = .default
+        controller.applyAppearance(.bone)
+        _ = controller.engine.stop()
+    }
+
+    /// Original abstract tile. Not an album cover.
+    static func abstractArtTile(seed: Int) -> NSImage {
+        let side = 480
+        let image = NSImage(size: NSSize(width: side, height: side))
+        image.lockFocus()
+        let bone = NSColor(srgbRed: 235 / 255, green: 225 / 255, blue: 217 / 255, alpha: 1)
+        let ink = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1)
+        let verm = NSColor(srgbRed: 228 / 255, green: 60 / 255, blue: 25 / 255, alpha: 1)
+        let rim = NSColor(srgbRed: 192 / 255, green: 180 / 255, blue: 168 / 255, alpha: 1)
+        bone.setFill()
+        NSRect(x: 0, y: 0, width: side, height: side).fill()
+        ink.setFill()
+        NSRect(x: 0, y: 0, width: side, height: 168).fill()
+        rim.setFill()
+        NSRect(x: 48, y: 220, width: 384, height: 8).fill()
+        NSRect(x: 48, y: 248, width: 240, height: 8).fill()
+        verm.setFill()
+        NSBezierPath(ovalIn: NSRect(x: 352, y: 352, width: 56, height: 56)).fill()
+        ink.setFill()
+        for i in 0..<9 {
+            let h = 24 + ((seed + i) * 17) % 90
+            NSRect(x: 48 + i * 28, y: 48, width: 12, height: h).fill()
+        }
+        image.unlockFocus()
+        return image
+    }
+
     private static func writeTower(
         controller: PlayerController,
         dark: Bool,
@@ -480,7 +634,7 @@ enum Snapshot {
         return tower
     }
 
-    private static func image(of view: NSView, size: NSSize) throws -> NSImage {
+    static func image(of view: NSView, size: NSSize) throws -> NSImage {
         view.frame = NSRect(origin: .zero, size: size)
         view.layoutSubtreeIfNeeded()
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {

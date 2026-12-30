@@ -37,6 +37,7 @@ public struct SpotifyPlaybackContext: Equatable, Sendable {
     public var currentTitle: String
     public var shuffle: Bool
     public var repeatMode: CompanionRepeatMode
+    public var albumImages: [SpotifyAlbumImage]
 
     public init(
         type: String = "",
@@ -44,7 +45,8 @@ public struct SpotifyPlaybackContext: Equatable, Sendable {
         currentURI: String = "",
         currentTitle: String = "",
         shuffle: Bool = false,
-        repeatMode: CompanionRepeatMode = .off
+        repeatMode: CompanionRepeatMode = .off,
+        albumImages: [SpotifyAlbumImage] = []
     ) {
         self.type = type
         self.uri = uri
@@ -52,6 +54,7 @@ public struct SpotifyPlaybackContext: Equatable, Sendable {
         self.currentTitle = currentTitle
         self.shuffle = shuffle
         self.repeatMode = repeatMode
+        self.albumImages = albumImages
     }
 
     public var resolved: SpotifyResolvedContext {
@@ -225,6 +228,7 @@ public func parseSpotifyPlayerJSON(_ data: Data) -> SpotifyPlaybackContext? {
     }
     let context = root["context"] as? [String: Any]
     let item = root["item"] as? [String: Any]
+    let album = item?["album"] as? [String: Any]
     let rawURI = (context?["uri"] as? String)
         ?? (context?["href"] as? String)
         ?? ""
@@ -234,7 +238,8 @@ public func parseSpotifyPlayerJSON(_ data: Data) -> SpotifyPlaybackContext? {
         currentURI: item?["uri"] as? String ?? "",
         currentTitle: item?["name"] as? String ?? "",
         shuffle: jsonBool(root["shuffle_state"]),
-        repeatMode: CompanionRepeatMode.fromSpotify(root["repeat_state"] as? String)
+        repeatMode: CompanionRepeatMode.fromSpotify(root["repeat_state"] as? String),
+        albumImages: parseSpotifyAlbumImages(album?["images"])
     )
 }
 

@@ -44,6 +44,14 @@ Ulm Studio Bone is the default skin. Ulm Studio Charcoal is the dark sibling. Au
 
 The repository does not bundle classic skins, third-party skins, or commercial player artwork. The original format is documented in [`docs/original-skin-format.md`](docs/original-skin-format.md).
 
+### Mini player
+
+View › Mini Player (`⇧⌘M`) collapses the tower into a floating Mini window. Tile is art only, with transport on hover. Deck stacks a Braun control strip under the art. Strip is a horizontal bar. Each layout has S, M, and L sizes. Double-click Mini to restore the full player. Mini remembers its place, layout, and size. Always on Top defaults to on.
+
+![Ulm Mini player on a quiet desktop](docs/renders/macos/mini-on-desktop.png)
+
+The Mini design board is [`docs/renders/macos/mini-board.png`](docs/renders/macos/mini-board.png).
+
 ### Keyboard-first control
 
 Every transport action has a key. Pointer support is additive. The shortcut list is in [Keyboard shortcuts](#keyboard-shortcuts).
@@ -78,6 +86,8 @@ macOS proofs:
 - [`docs/renders/macos/settings.png`](docs/renders/macos/settings.png)
 - [`docs/renders/macos/menubar-title.png`](docs/renders/macos/menubar-title.png)
 - [`docs/renders/macos/companion-spotify-2x.png`](docs/renders/macos/companion-spotify-2x.png)
+- [`docs/renders/macos/mini-board.png`](docs/renders/macos/mini-board.png)
+- [`docs/renders/macos/mini-on-desktop.png`](docs/renders/macos/mini-on-desktop.png)
 - [`docs/renders/macos/dmg-preview.png`](docs/renders/macos/dmg-preview.png)
 - [`docs/renders/macos/dmg-folder-icon.png`](docs/renders/macos/dmg-folder-icon.png)
 - [`docs/renders/macos/dmg-pair-64-128.png`](docs/renders/macos/dmg-pair-64-128.png)
@@ -220,6 +230,7 @@ These apply to the macOS shell. The Windows shell uses the same transport keys; 
 | ⌘1 ⌘2 ⌘3 | Main, EQ, playlist |
 | ⌘D | Cycle 1×, 1.25×, 1.5×, 2× scale |
 | ⌥⌘T | Always on top |
+| ⇧⌘M | Mini player |
 | ⌘, | Settings |
 | ⌘C ⌘V ⌘X ⌘A | Copy, paste, cut, select all in text fields |
 
