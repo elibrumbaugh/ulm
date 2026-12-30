@@ -61,12 +61,11 @@ enum Snapshot {
             controller.companion = nil
             controller.preferredSource = .local
             // Reset demo state so companion captures don't leak a selection or position into the hero.
-            controller.selectedPlaylistIndex = 0
-            _ = controller.engine.playlistPlay(index: 0)
-            _ = controller.engine.render(frames: 4096)
-            _ = controller.engine.seek(seconds: 1.2)
-            try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
-            try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
+            resetPlayingDemo(controller)
+            try writeTower(controller: controller, dark: false, scale: .two, to: directory.appendingPathComponent("tower-bone-2x.png"))
+            try writeTower(controller: controller, dark: true, scale: .two, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
+            try writeTower(controller: controller, dark: false, scale: .oneAndQuarter, to: directory.appendingPathComponent("tower-bone-1.25x.png"))
+            try writeTower(controller: controller, dark: true, scale: .oneAndQuarter, to: directory.appendingPathComponent("tower-charcoal-1.25x.png"))
             try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
         }
         controller.companion = nil
@@ -94,6 +93,16 @@ enum Snapshot {
             view: playlist,
             size: NSSize(width: 275, height: 116),
             to: directory.appendingPathComponent("playlist.png")
+        )
+
+        // Use the same playing demo state as the tower captures.
+        resetPlayingDemo(controller)
+        controller.scale = .oneAndQuarter
+        let quarter = scaledWindowSize(shaded: false, scale: .oneAndQuarter)
+        try write(
+            view: main,
+            size: NSSize(width: quarter.width, height: quarter.height),
+            to: directory.appendingPathComponent("main-1.25x.png")
         )
 
         controller.scale = .oneHalf
@@ -235,6 +244,13 @@ enum Snapshot {
         controller.selectedPlaylistIndex = 0
     }
 
+    private static func resetPlayingDemo(_ controller: PlayerController) {
+        controller.selectedPlaylistIndex = 0
+        _ = controller.engine.playlistPlay(index: 0)
+        _ = controller.engine.render(frames: 4096)
+        _ = controller.engine.seek(seconds: 1.2)
+    }
+
     static func write(view: NSView, size: NSSize, to url: URL) throws {
         view.frame = NSRect(origin: .zero, size: size)
         view.layoutSubtreeIfNeeded()
@@ -248,9 +264,14 @@ enum Snapshot {
         try data.write(to: url)
     }
 
-    private static func writeTower(controller: PlayerController, dark: Bool, to url: URL) throws {
+    private static func writeTower(
+        controller: PlayerController,
+        dark: Bool,
+        scale: IntegerScale,
+        to url: URL
+    ) throws {
         controller.applyAppearance(dark ? .charcoal : .bone)
-        controller.scale = .two
+        controller.scale = scale
         let tower = try renderTower(controller: controller)
         let pad: CGFloat = 96
         let canvas = NSImage(size: NSSize(width: tower.size.width + pad * 2, height: tower.size.height + pad * 2))

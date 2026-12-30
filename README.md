@@ -20,7 +20,7 @@ Ulm also has a companion mode. When local playback is idle, the same chrome can 
 
 ### Main window
 
-The main window is 275×116 at 1×. Time, spectrum, title, and format sit in one charcoal aperture. Seek, transport, volume, EQ, playlist, shuffle, and repeat sit on a recessed key deck. Play is the only vermilion control.
+The main window is 275×116 at 1×. Time, spectrum, title, and format sit in one charcoal aperture. Seek, transport, volume, EQ, playlist, shuffle, and repeat sit on a recessed key deck. Play is the only vermilion control. On macOS the tower scales to 1×, 1.25×, 1.5×, or 2×. The first launch picks 1× below 1400 pt of visible width, 1.25× from 1400 to 2000 pt, and 1.5× above 2000 pt, then keeps that choice.
 
 Ulm decodes MP3, FLAC, AAC/M4A, Ogg Vorbis, and WAV. Playback supports ReplayGain, gapless hand-off, and seek. Shade collapses a window to its title strip. Windows snap and dock, including to the screen edge. Finder can open those files with Ulm.
 
@@ -66,6 +66,8 @@ macOS proofs:
 
 - [`docs/renders/macos/tower-bone-2x.png`](docs/renders/macos/tower-bone-2x.png)
 - [`docs/renders/macos/tower-charcoal-2x.png`](docs/renders/macos/tower-charcoal-2x.png)
+- [`docs/renders/macos/tower-bone-1.25x.png`](docs/renders/macos/tower-bone-1.25x.png)
+- [`docs/renders/macos/tower-charcoal-1.25x.png`](docs/renders/macos/tower-charcoal-1.25x.png)
 - [`docs/renders/macos/main-2x.png`](docs/renders/macos/main-2x.png)
 - [`docs/renders/macos/eq-2x.png`](docs/renders/macos/eq-2x.png)
 - [`docs/renders/macos/playlist-2x.png`](docs/renders/macos/playlist-2x.png)
@@ -211,7 +213,7 @@ These apply to the macOS shell. The Windows shell uses the same transport keys; 
 | L | Like / save current companion track |
 | ⌘O | Open files |
 | ⌘1 ⌘2 ⌘3 | Main, EQ, playlist |
-| ⌘D | Cycle 1×, 1.5×, 2× scale |
+| ⌘D | Cycle 1×, 1.25×, 1.5×, 2× scale |
 | ⌥⌘T | Always on top |
 | ⌘, | Settings |
 | ⌘C ⌘V ⌘X ⌘A | Copy, paste, cut, select all in text fields |

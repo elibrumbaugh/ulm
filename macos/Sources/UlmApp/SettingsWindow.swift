@@ -12,6 +12,7 @@ struct SettingsView: View {
                 section("WINDOW") {
                     Picker("Scale", selection: $model.scale) {
                         Text("1×").tag(1.0)
+                        Text("1.25×").tag(1.25)
                         Text("1.5×").tag(1.5)
                         Text("2×").tag(2.0)
                     }
@@ -237,7 +238,7 @@ final class SettingsModel: ObservableObject {
         ("⌘C ⌘V ⌘X ⌘A", "Copy, paste, cut, select all in text fields"),
         ("⌘O", "Open files"),
         ("⌘1 ⌘2 ⌘3", "Main, EQ, playlist"),
-        ("⌘D", "Cycle 1×, 1.5×, 2× scale"),
+        ("⌘D", "Cycle 1×, 1.25×, 1.5×, 2× scale"),
         ("⌥⌘T", "Always on top"),
         ("⌘,", "Settings"),
     ]

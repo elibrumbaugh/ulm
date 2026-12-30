@@ -34,13 +34,39 @@ class CompactChromeView: NSView {
         syncBackingScale()
     }
 
-    /// Keep the backing store aligned with the screen. Integer 1× / 2× zoom is
-    /// applied in points; Retina sharpness comes from the window backing scale.
+    /// Keep the backing store aligned with the screen. Window zoom is applied
+    /// in points; Retina sharpness comes from the window backing scale.
     private func syncBackingScale() {
-        let backing = window?.backingScaleFactor
+        layer?.contentsScale = backingScale
+    }
+
+    var backingScale: CGFloat {
+        window?.backingScaleFactor
             ?? NSScreen.main?.backingScaleFactor
             ?? 1
-        layer?.contentsScale = backing
+    }
+
+    var needsPixelSnap: Bool {
+        studio && scaleNeedsBackingSnap(Double(scale))
+    }
+
+    func snap(_ value: CGFloat) -> CGFloat {
+        needsPixelSnap ? CGFloat(alignedToBacking(Double(value), backingScale: Double(backingScale))) : value
+    }
+
+    func snapRect(_ rect: NSRect) -> NSRect {
+        guard needsPixelSnap else { return rect }
+        let x0 = snap(rect.minX)
+        let y0 = snap(rect.minY)
+        let x1 = snap(rect.maxX)
+        let y1 = snap(rect.maxY)
+        let pixel = 1 / max(backingScale, 1)
+        return NSRect(
+            x: x0,
+            y: y0,
+            width: max(rect.width > 0 ? pixel : 0, x1 - x0),
+            height: max(rect.height > 0 ? pixel : 0, y1 - y0)
+        )
     }
 
     @available(*, unavailable)
@@ -63,7 +89,11 @@ class CompactChromeView: NSView {
         if studio {
             ctx.setShouldAntialias(true)
             NSGraphicsContext.current?.shouldAntialias = true
-            drawLogical()
+            PixelSnap.with(backing: backingScale, enabled: needsPixelSnap) {
+                drawLogical()
+            }
+        } else if needsClassicNearestBlit {
+            drawClassicNearestNeighbor()
         } else {
             ctx.interpolationQuality = .none
             ctx.setShouldAntialias(false)
@@ -75,6 +105,54 @@ class CompactChromeView: NSView {
         ctx.restoreGState()
     }
 
+    /// Fractional classic zoom cannot land every skin pixel on the backing grid
+    /// through a CTM scale, so rasterize at 1× and blit with nearest neighbour.
+    var needsClassicNearestBlit: Bool {
+        !studio && scaleNeedsBackingSnap(Double(scale))
+    }
+
+    func drawClassicNearestNeighbor() {
+        let logical = logicalSize
+        let pixelsWide = max(Int(logical.width.rounded()), 1)
+        let pixelsHigh = max(Int(logical.height.rounded()), 1)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelsWide,
+            pixelsHigh: pixelsHigh,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: pixelsWide * 4,
+            bitsPerPixel: 32
+        ) else {
+            drawLogical()
+            return
+        }
+        rep.size = logical
+        NSGraphicsContext.saveGraphicsState()
+        if let bitmapContext = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = bitmapContext
+            bitmapContext.shouldAntialias = false
+            bitmapContext.imageInterpolation = .none
+            bitmapContext.cgContext.setShouldAntialias(false)
+            bitmapContext.cgContext.interpolationQuality = .none
+            drawLogical()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: logical)
+        image.addRepresentation(rep)
+        image.draw(
+            in: bounds,
+            from: NSRect(origin: .zero, size: logical),
+            operation: .copy,
+            fraction: 1,
+            respectFlipped: true,
+            hints: [.interpolation: NSImageInterpolation.none]
+        )
+    }
+
     func drawLogical() {}
 
     func logicalPoint(from event: NSEvent) -> NSPoint {
@@ -82,10 +160,26 @@ class CompactChromeView: NSView {
         return NSPoint(x: p.x / scale, y: p.y / scale)
     }
 
-    func S(_ value: CGFloat) -> CGFloat { studio ? value * scale : value }
+    func S(_ value: CGFloat) -> CGFloat {
+        let scaled = studio ? value * scale : value
+        return needsPixelSnap ? snap(scaled) : scaled
+    }
 
     func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect {
-        NSRect(x: S(x), y: S(y), width: S(w), height: S(h))
+        if needsPixelSnap {
+            let x0 = snap(x * scale)
+            let y0 = snap(y * scale)
+            let x1 = snap((x + w) * scale)
+            let y1 = snap((y + h) * scale)
+            let pixel = 1 / max(backingScale, 1)
+            return NSRect(
+                x: x0,
+                y: y0,
+                width: max(w > 0 ? pixel : 0, x1 - x0),
+                height: max(h > 0 ? pixel : 0, y1 - y0)
+            )
+        }
+        return NSRect(x: S(x), y: S(y), width: S(w), height: S(h))
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
@@ -126,7 +220,15 @@ class CompactChromeView: NSView {
         return true
     }
 
-    func hairline() -> CGFloat { studio ? max(0.5, 0.5 * scale) : 1 }
+    func hairline() -> CGFloat {
+        CGFloat(
+            backingHairline(
+                studio: studio,
+                windowScale: Double(scale),
+                backingScale: Double(needsPixelSnap ? backingScale : 1)
+            )
+        )
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -166,7 +268,7 @@ class CompactChromeView: NSView {
 
     func drawChassis(height: CGFloat) {
         let p = controller.palette
-        let rect = R(0, 0, 275, height)
+        let rect = needsPixelSnap ? bounds : R(0, 0, 275, height)
         fill(rect, p.canvas)
         let color = studio ? p.frame : p.ink
         let w = hairline()
@@ -174,24 +276,26 @@ class CompactChromeView: NSView {
         let path = NSBezierPath()
         path.lineWidth = w
         let inset = w / 2
+        func pt(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+            PixelSnap.align(NSPoint(x: x, y: y))
+        }
         // Skip the top hairline when docked above; the window above owns the seam.
         if !docked.top {
-            path.move(to: NSPoint(x: rect.minX + inset, y: rect.minY + inset))
-            path.line(to: NSPoint(x: rect.maxX - inset, y: rect.minY + inset))
+            path.move(to: pt(rect.minX + inset, rect.minY + inset))
+            path.line(to: pt(rect.maxX - inset, rect.minY + inset))
         }
         // Always draw the bottom edge: a docked bottom becomes the single 0.5 pt seam.
-        path.move(to: NSPoint(x: rect.minX + inset, y: rect.maxY - inset))
-        path.line(to: NSPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        path.move(to: pt(rect.minX + inset, rect.maxY - inset))
+        path.line(to: pt(rect.maxX - inset, rect.maxY - inset))
         if !docked.left {
-            path.move(to: NSPoint(x: rect.minX + inset, y: rect.minY + inset))
-            path.line(to: NSPoint(x: rect.minX + inset, y: rect.maxY - inset))
+            path.move(to: pt(rect.minX + inset, rect.minY + inset))
+            path.line(to: pt(rect.minX + inset, rect.maxY - inset))
         }
-        path.move(to: NSPoint(x: rect.maxX - inset, y: rect.minY + inset))
-        path.line(to: NSPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        path.move(to: pt(rect.maxX - inset, rect.minY + inset))
+        path.line(to: pt(rect.maxX - inset, rect.maxY - inset))
         path.stroke()
         if height > 14 {
-            p.line.setFill()
-            R(1, 14, 273, studio ? 0.5 : 1).fill()
+            fill(R(1, 14, 273, studio ? 0.5 : 1), p.line)
         }
     }
 
@@ -211,7 +315,7 @@ class CompactChromeView: NSView {
             for col in 0..<14 {
                 let x = S(168 + CGFloat(col) * 3)
                 let y = S(4.5 + CGFloat(row) * 3)
-                NSBezierPath(ovalIn: NSRect(x: x, y: y, width: S(1), height: S(1))).fill()
+                NSBezierPath(ovalIn: snapRect(NSRect(x: x, y: y, width: max(S(1), 1 / max(backingScale, 1)), height: max(S(1), 1 / max(backingScale, 1))))).fill()
             }
         }
     }
@@ -301,7 +405,7 @@ class CompactChromeView: NSView {
             fillRound(rect, p.visBg, radius: S(radius))
             strokeRound(rect, p.frame, radius: S(radius), width: hairline())
             p.line.withAlphaComponent(0.55).setFill()
-            NSRect(x: rect.minX + S(2), y: rect.maxY, width: rect.width - S(4), height: hairline()).fill()
+            fill(NSRect(x: rect.minX + S(2), y: rect.maxY, width: rect.width - S(4), height: hairline()), p.line.withAlphaComponent(0.55))
         } else {
             fill(rect, p.visBg)
             stroke(rect, p.line, width: 1)
@@ -363,7 +467,7 @@ final class MainPlayerView: CompactChromeView {
 
         fill(R(0, 73, 275, 43), p.panel)
         p.line.setFill()
-        R(1, 73, 273, 0.5).fill()
+        fill(R(1, 73, 273, 0.5), p.line)
 
         drawTransport(model)
         drawVolume(model)
@@ -444,7 +548,9 @@ final class MainPlayerView: CompactChromeView {
         guard let raw = sender.representedObject as? String,
               let source = PreferredCompanionSource(rawValue: raw) else { return }
         controller.preferredSource = source
-        UserDefaults.standard.set(source.rawValue, forKey: "ulm.preferredSource")
+        if !controller.snapshotLocked {
+            UlmPreferences.store.set(source.rawValue, forKey: UlmPreferences.preferredSourceKey)
+        }
         controller.companionMonitor?.preferred = source
         controller.refresh()
     }
@@ -635,7 +741,7 @@ final class MainPlayerView: CompactChromeView {
             p.muted.setFill()
             for mark in [0.0, 0.25, 0.5, 0.75, 1.0] {
                 let x = rail.minX + rail.width * CGFloat(mark)
-                NSRect(x: x, y: rail.maxY + S(1), width: hairline(), height: S(1.5)).fill()
+                fill(NSRect(x: x, y: rail.maxY + S(1), width: hairline(), height: S(1.5)), p.muted)
             }
             let knob = NSRect(x: rail.minX + (rail.width - S(6)) * t, y: S(60), width: S(6), height: S(10))
             fillRound(knob, p.key, radius: S(1.5))
@@ -703,18 +809,18 @@ final class MainPlayerView: CompactChromeView {
         let bar = studio ? S(1.25) : S(1)
         switch kind {
         case .prev:
-            NSRect(x: cx + S(7), y: rect.minY + S(4.5), width: bar, height: S(7)).fill()
+            fill(NSRect(x: cx + S(7), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
             triangle(x: cx + S(16), cy: rect.midY, dir: -1)
         case .play:
             triangle(x: cx + S(9.5), cy: rect.midY, dir: 1)
         case .pause:
-            NSRect(x: cx + S(8), y: rect.minY + S(4.5), width: bar, height: S(7)).fill()
-            NSRect(x: cx + S(14), y: rect.minY + S(4.5), width: bar, height: S(7)).fill()
+            fill(NSRect(x: cx + S(8), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
+            fill(NSRect(x: cx + S(14), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
         case .stop:
-            NSRect(x: cx + S(8.5), y: rect.minY + S(4.5), width: S(7), height: S(7)).fill()
+            fill(NSRect(x: cx + S(8.5), y: rect.minY + S(4.5), width: S(7), height: S(7)), ink)
         case .next:
             triangle(x: cx + S(8), cy: rect.midY, dir: 1)
-            NSRect(x: cx + S(16), y: rect.minY + S(4.5), width: bar, height: S(7)).fill()
+            fill(NSRect(x: cx + S(16), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
         }
     }
 
@@ -939,7 +1045,7 @@ final class EqualizerView: CompactChromeView {
             StudioType.draw("-12", at: NSPoint(x: S(6), y: S(80)), color: p.tertiary, size: S(6), digits: true)
         }
         p.line.setFill()
-        R(studio ? 28 : 12, 54, studio ? 239 : 252, studio ? 0.5 : 1).fill()
+        fill(R(studio ? 28 : 12, 54, studio ? 239 : 252, studio ? 0.5 : 1), p.line)
         drawCurve(values)
         for (i, label) in labels.enumerated() {
             let x = CGFloat((studio ? 28 : 10) + i * (studio ? 21 : 24))
@@ -975,7 +1081,7 @@ final class EqualizerView: CompactChromeView {
         stroke(track, p.line, width: hairline())
         for tick in 0...4 {
             p.line.setFill()
-            R(x + 3, 22 + CGFloat(tick) * 16, 8, studio ? 0.5 : 1).fill()
+            fill(R(x + 3, 22 + CGFloat(tick) * 16, 8, studio ? 0.5 : 1), p.line)
         }
         let t = CGFloat((db + 12) / 24).clamped(to: 0...1)
         let knob = R(x, 22 + (1 - t) * 56, 14, 8)
@@ -1133,7 +1239,7 @@ final class PlaylistView: CompactChromeView {
                 }
                 if studio, i + 1 < min(visible, model.rows.count) {
                     NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1).setFill()
-                    R(12, y + 12, 251, 0.5).fill()
+                    fill(R(12, y + 12, 251, 0.5), NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1))
                 }
                 let color = selected || current ? p.playlistCurrent : p.playlistNormal
                 if studio {
@@ -1166,7 +1272,7 @@ final class PlaylistView: CompactChromeView {
             fill(R(0, deckTop, 275, height - deckTop), p.panel)
         }
         p.line.setFill()
-        R(1, deckTop, 273, studio ? 0.5 : 1).fill()
+        fill(R(1, deckTop, 273, studio ? 0.5 : 1), p.line)
         let keyH: CGFloat = studio ? 13 : 12
         let keyW: CGFloat = studio ? 32 : 28
         let matrix = controller.controlMatrix
@@ -1404,7 +1510,7 @@ final class PlaylistView: CompactChromeView {
             }
             if studio, i + 1 < min(visible, rows.count) {
                 NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1).setFill()
-                R(12, y + 12, 251, 0.5).fill()
+                fill(R(12, y + 12, 251, 0.5), NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1))
             }
             let color = current ? p.playlistCurrent : p.playlistNormal
             if studio {

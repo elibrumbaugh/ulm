@@ -36,7 +36,13 @@ final class PlayerController {
     var palette: SkinPalette
     var skinPath: String
     var appearance: StudioAppearance = .bone
-    var scale: IntegerScale
+    var scale: IntegerScale {
+        didSet {
+            guard persistScale else { return }
+            UlmPreferences.store.set(scale.factor, forKey: UlmPreferences.scaleKey)
+        }
+    }
+    private var persistScale = false
     var visMode: VisualizerMode = .spectrum
     var visOscilloscope: Bool {
         get { visMode == .oscilloscope }
@@ -90,11 +96,12 @@ final class PlayerController {
         engine = UlmEngineHandle(headless: headless)
         skinPath = defaultStudioSkinPath()
         palette = SkinPalette.load(path: skinPath) ?? .studioFallback
-        scale = IntegerScale.launchDefault
         engine.volume = 0.8
         engine.eqEnabled = true
         snapshotLocked = snapshot
+        let defaults = UlmPreferences.store
         if snapshot {
+            scale = IntegerScale.launchDefault
             followExternal = true
             liveVisualizerEnabled = true
             alwaysOnTop = false
@@ -103,30 +110,41 @@ final class PlayerController {
             globalHotkeysEnabled = false
             menuBarEnabled = false
         } else {
-            if UserDefaults.standard.object(forKey: "ulm.followExternal") == nil {
+            let storedScale = defaults.object(forKey: UlmPreferences.scaleKey) as? Double
+            let visibleWidth = Double(NSScreen.main?.visibleFrame.width ?? 0)
+            let resolved = IntegerScale.resolveLaunchScale(
+                storedFactor: storedScale,
+                visibleWidth: visibleWidth
+            )
+            scale = resolved.scale
+            persistScale = true
+            if resolved.persist {
+                defaults.set(resolved.scale.factor, forKey: UlmPreferences.scaleKey)
+            }
+            if defaults.object(forKey: UlmPreferences.followExternalKey) == nil {
                 followExternal = true
             } else {
-                followExternal = UserDefaults.standard.bool(forKey: "ulm.followExternal")
+                followExternal = defaults.bool(forKey: UlmPreferences.followExternalKey)
             }
-            if UserDefaults.standard.object(forKey: "ulm.liveVisualizer") == nil {
+            if defaults.object(forKey: UlmPreferences.liveVisualizerKey) == nil {
                 liveVisualizerEnabled = true
             } else {
-                liveVisualizerEnabled = UserDefaults.standard.bool(forKey: "ulm.liveVisualizer")
+                liveVisualizerEnabled = defaults.bool(forKey: UlmPreferences.liveVisualizerKey)
             }
-            alwaysOnTop = UserDefaults.standard.bool(forKey: "ulm.alwaysOnTop")
-            autoHideEqInCompanion = UserDefaults.standard.bool(forKey: "ulm.autoHideEqCompanion")
-            if let raw = UserDefaults.standard.string(forKey: "ulm.preferredSource"),
+            alwaysOnTop = defaults.bool(forKey: UlmPreferences.alwaysOnTopKey)
+            autoHideEqInCompanion = defaults.bool(forKey: UlmPreferences.autoHideEqKey)
+            if let raw = defaults.string(forKey: UlmPreferences.preferredSourceKey),
                let stored = PreferredCompanionSource(rawValue: raw) {
                 preferredSource = stored
             } else {
                 preferredSource = .auto
             }
-            if UserDefaults.standard.object(forKey: "ulm.globalHotkeys") == nil {
+            if defaults.object(forKey: UlmPreferences.globalHotkeysKey) == nil {
                 globalHotkeysEnabled = true
             } else {
-                globalHotkeysEnabled = UserDefaults.standard.bool(forKey: "ulm.globalHotkeys")
+                globalHotkeysEnabled = defaults.bool(forKey: UlmPreferences.globalHotkeysKey)
             }
-            menuBarEnabled = UserDefaults.standard.bool(forKey: "ulm.menuBar")
+            menuBarEnabled = defaults.bool(forKey: UlmPreferences.menuBarKey)
             ytmBridge.start()
         }
     }
@@ -293,7 +311,9 @@ final class PlayerController {
 
     func setFollowExternal(_ enabled: Bool) {
         followExternal = enabled
-        UserDefaults.standard.set(enabled, forKey: "ulm.followExternal")
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.followExternalKey)
+        }
         if enabled {
             companionMonitor?.start()
         } else {
@@ -309,7 +329,9 @@ final class PlayerController {
 
     func setAlwaysOnTop(_ enabled: Bool) {
         alwaysOnTop = enabled
-        UserDefaults.standard.set(enabled, forKey: "ulm.alwaysOnTop")
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.alwaysOnTopKey)
+        }
         refresh()
     }
 
@@ -319,7 +341,9 @@ final class PlayerController {
 
     func setLiveVisualizer(_ enabled: Bool) {
         liveVisualizerEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "ulm.liveVisualizer")
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.liveVisualizerKey)
+        }
         if enabled {
             companionTap.resetFailure()
         }
@@ -373,7 +397,9 @@ final class PlayerController {
 
     func setAutoHideEqInCompanion(_ enabled: Bool) {
         autoHideEqInCompanion = enabled
-        UserDefaults.standard.set(enabled, forKey: "ulm.autoHideEqCompanion")
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.autoHideEqKey)
+        }
         applyEqCompanionPolicy()
         refresh()
     }
@@ -385,7 +411,9 @@ final class PlayerController {
             youtubeAvailable: companionMonitor?.youtubeAvailable ?? (companion?.source == .youtubeMusic) || ytmBridge.connected
         )
         preferredSource = next
-        UserDefaults.standard.set(next.rawValue, forKey: "ulm.preferredSource")
+        if !snapshotLocked {
+            UlmPreferences.store.set(next.rawValue, forKey: UlmPreferences.preferredSourceKey)
+        }
         companionMonitor?.preferred = next
         refresh()
     }
@@ -429,13 +457,17 @@ final class PlayerController {
 
     func setGlobalHotkeys(_ enabled: Bool) {
         globalHotkeysEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "ulm.globalHotkeys")
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.globalHotkeysKey)
+        }
         refresh()
     }
 
     func setMenuBar(_ enabled: Bool) {
         menuBarEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "ulm.menuBar")
+        if !snapshotLocked {
+            UlmPreferences.store.set(enabled, forKey: UlmPreferences.menuBarKey)
+        }
         refresh()
     }
 
@@ -764,7 +796,7 @@ final class PlayerController {
         if showingCompanion {
             preferredSource = .local
             if !snapshotLocked {
-                UserDefaults.standard.set(PreferredCompanionSource.local.rawValue, forKey: "ulm.preferredSource")
+                UlmPreferences.store.set(PreferredCompanionSource.local.rawValue, forKey: UlmPreferences.preferredSourceKey)
             }
             companionMonitor?.preferred = .local
         }

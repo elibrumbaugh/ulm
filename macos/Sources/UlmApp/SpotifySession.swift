@@ -45,11 +45,11 @@ final class SpotifySession {
     private var lastTrackKey = ""
 
     init() {
-        clientID = UserDefaults.standard.string(forKey: "ulm.spotify.clientID") ?? ""
+        clientID = UlmPreferences.store.string(forKey: "ulm.spotify.clientID") ?? ""
         accessToken = KeychainStore.read("spotify.access")
         refreshToken = KeychainStore.read("spotify.refresh")
-        grantedScopes = UserDefaults.standard.string(forKey: "ulm.spotify.scopes") ?? ""
-        if let expiry = UserDefaults.standard.object(forKey: "ulm.spotify.expires") as? Date {
+        grantedScopes = UlmPreferences.store.string(forKey: "ulm.spotify.scopes") ?? ""
+        if let expiry = UlmPreferences.store.object(forKey: "ulm.spotify.expires") as? Date {
             expiresAt = expiry
         }
         connected = refreshToken != nil || accessToken != nil
@@ -106,7 +106,7 @@ final class SpotifySession {
 
     func setClientID(_ value: String) {
         clientID = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        UserDefaults.standard.set(clientID, forKey: "ulm.spotify.clientID")
+        UlmPreferences.store.set(clientID, forKey: "ulm.spotify.clientID")
     }
 
     func connect() {
@@ -140,8 +140,8 @@ final class SpotifySession {
         queue = SpotifyQueue()
         KeychainStore.delete("spotify.access")
         KeychainStore.delete("spotify.refresh")
-        UserDefaults.standard.removeObject(forKey: "ulm.spotify.expires")
-        UserDefaults.standard.removeObject(forKey: "ulm.spotify.scopes")
+        UlmPreferences.store.removeObject(forKey: "ulm.spotify.expires")
+        UlmPreferences.store.removeObject(forKey: "ulm.spotify.scopes")
         grantedScopes = ""
         currentTrackID = nil
         currentTrackSaved = false
@@ -360,11 +360,11 @@ final class SpotifySession {
         KeychainStore.write("spotify.access", access)
         if let scope = json["scope"] as? String, !scope.isEmpty {
             grantedScopes = scope
-            UserDefaults.standard.set(scope, forKey: "ulm.spotify.scopes")
+            UlmPreferences.store.set(scope, forKey: "ulm.spotify.scopes")
         }
         let expires = (json["expires_in"] as? Double) ?? 3600
         expiresAt = Date().addingTimeInterval(expires)
-        UserDefaults.standard.set(expiresAt, forKey: "ulm.spotify.expires")
+        UlmPreferences.store.set(expiresAt, forKey: "ulm.spotify.expires")
         connected = true
         authFailed = false
         statusNote = needsReconnect
