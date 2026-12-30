@@ -9,6 +9,17 @@ final class MiniPlayerView: NSView {
     var snapshotHover = false
     var demoTitle: String?
     var demoArtist: String?
+    var morphCover: NSImage?
+    var morphCoverOpacity: CGFloat = 0
+    var contentOpacity: CGFloat = 1
+    var hoverSettle: CGFloat = 0
+    var pressScale: CGFloat = 1
+    private var hoverIntent: DispatchWorkItem?
+    private var lastTrackKey = ""
+    private var trackFade: CGFloat = 1
+    private var lastArt: NSImage?
+    private var glyphFade: CGFloat = 1
+    private var lastPlaying = false
     var pressed: String?
     var hovered: String?
     var onAction: ((String) -> Void)?
@@ -74,39 +85,85 @@ final class MiniPlayerView: NSView {
     }
 
     func setHover(_ inside: Bool) {
-        hoverTarget = inside || snapshotHover ? 1 : 0
-        let duration = miniHoverDuration(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        if duration == 0 || snapshotHover {
-            hoverProgress = hoverTarget
-            hoverTimer?.invalidate()
-            hoverTimer = nil
+        hoverIntent?.cancel()
+        if snapshotHover {
+            hoverProgress = 1
+            hoverSettle = 0
             needsDisplay = true
             return
         }
-        if hoverTimer == nil {
-            hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-                self?.stepHover(duration: duration)
+        if inside {
+            let work = DispatchWorkItem { [weak self] in
+                self?.animateHover(to: 1, duration: MotionTokens.hoverIn, settle: true)
+            }
+            hoverIntent = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + MotionTokens.hoverIntent, execute: work)
+        } else {
+            animateHover(to: 0, duration: MotionTokens.hoverOut, settle: false)
+        }
+    }
+
+    private func animateHover(to target: CGFloat, duration: TimeInterval, settle: Bool) {
+        hoverTarget = target
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let span = reduce ? MotionTokens.reduceMotionFade : duration
+        hoverTimer?.invalidate()
+        let start = hoverProgress
+        let started = Date()
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let t = min(max(Date().timeIntervalSince(started) / span, 0), 1)
+            let eased = 1 - pow(1 - t, 2)
+            self.hoverProgress = start + (target - start) * CGFloat(eased)
+            self.hoverSettle = settle && !reduce ? MotionTokens.hoverSettle * (1 - CGFloat(eased)) : 0
+            self.needsDisplay = true
+            if t >= 1 {
+                self.hoverProgress = target
+                self.hoverSettle = 0
+                timer.invalidate()
+                self.hoverTimer = nil
             }
         }
     }
 
-    private func stepHover(duration: Double) {
-        let step = CGFloat(1.0 / 60.0 / duration)
-        if hoverProgress < hoverTarget {
-            hoverProgress = min(hoverTarget, hoverProgress + step)
-        } else if hoverProgress > hoverTarget {
-            hoverProgress = max(hoverTarget, hoverProgress - step)
-        }
+    func beginMorphContent(entering: Bool, reduceMotion: Bool, duration: TimeInterval) {
+        morphCoverOpacity = entering ? 1 : 1
+        contentOpacity = entering ? 0 : 1
         needsDisplay = true
-        if abs(hoverProgress - hoverTarget) < 0.001 {
-            hoverProgress = hoverTarget
-            hoverTimer?.invalidate()
-            hoverTimer = nil
+        let fadeOut = reduceMotion ? MotionTokens.reduceMotionFade : MotionTokens.outgoingFade
+        let fadeInDelay = reduceMotion ? 0 : max(duration - MotionTokens.incomingFade, 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + fadeOut) { [weak self] in
+            self?.morphCoverOpacity = 0
+            self?.needsDisplay = true
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + fadeInDelay) { [weak self] in
+            self?.contentOpacity = 1
+            self?.needsDisplay = true
+        }
+        _ = entering
+    }
+
+    func endMorphContent() {
+        morphCover = nil
+        morphCoverOpacity = 0
+        contentOpacity = 1
+        needsDisplay = true
+    }
+
+    func beginLayoutTransition(animated: Bool) {
+        _ = animated
+        needsDisplay = true
+    }
+
+    func endLayoutTransition() {
+        needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        noteTrackChange()
         let chrome = MiniChrome.resolve(controller: controller)
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSGraphicsContext.current?.cgContext.setAlpha(contentOpacity)
         chrome.bone.setFill()
         bounds.fill()
         switch controller.mini.layout {
@@ -126,14 +183,55 @@ final class MiniPlayerView: NSView {
         )
         border.lineWidth = 1
         border.stroke()
+        NSGraphicsContext.current?.restoreGraphicsState()
+        if let morphCover, morphCoverOpacity > 0.01 {
+            morphCover.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: morphCoverOpacity, respectFlipped: true, hints: nil)
+        }
+    }
+
+    private func noteTrackChange() {
+        let key = "\(shownTitle)|\(shownArtist)"
+        if key != lastTrackKey {
+            lastTrackKey = key
+            lastArt = art
+            trackFade = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0
+            let start = Date()
+            Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                guard let self else { timer.invalidate(); return }
+                let t = min(Date().timeIntervalSince(start) / MotionTokens.trackCrossfade, 1)
+                self.trackFade = CGFloat(t)
+                self.needsDisplay = true
+                if t >= 1 { timer.invalidate() }
+            }
+        }
+        if playing != lastPlaying {
+            lastPlaying = playing
+            glyphFade = 0
+            let start = Date()
+            Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                guard let self else { timer.invalidate(); return }
+                let t = min(Date().timeIntervalSince(start) / MotionTokens.glyphCrossfade, 1)
+                self.glyphFade = CGFloat(t)
+                self.needsDisplay = true
+                if t >= 1 { timer.invalidate() }
+            }
+        }
     }
 
     private func drawTile(chrome: MiniChrome) {
-        MiniArt.draw(art, in: bounds, chrome: chrome)
+        if trackFade < 1, let lastArt {
+            MiniArt.draw(lastArt, in: bounds, chrome: chrome, fraction: 1 - trackFade)
+        }
+        MiniArt.draw(art, in: bounds, chrome: chrome, fraction: trackFade)
         let progress = snapshotHover ? 1 : hoverProgress
         guard progress > 0.01 else { return }
         drawTileScrim(chrome: chrome, alpha: progress)
+        NSGraphicsContext.current?.saveGraphicsState()
+        let shift = NSAffineTransform()
+        shift.translateX(by: 0, y: hoverSettle)
+        shift.concat()
         drawTransportCluster(chrome: chrome, playSize: tilePlaySize, alpha: progress)
+        NSGraphicsContext.current?.restoreGraphicsState()
         drawProgressLine(
             in: NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2),
             chrome: chrome,
@@ -249,7 +347,8 @@ final class MiniPlayerView: NSView {
         let enabled = controlEnabled(id)
         var scaled = rect
         if enabled, pressed == id {
-            scaled = scaled.insetBy(dx: 0.5, dy: 0.5)
+            let inset = scaled.width * (1 - MotionTokens.keyPressScale) / 2
+            scaled = scaled.insetBy(dx: inset, dy: inset)
         }
         let bg: NSColor
         let fg: NSColor
@@ -275,7 +374,8 @@ final class MiniPlayerView: NSView {
         let on = controlEnabled(id) && enabled
         var scaled = rect
         if on, pressed == id {
-            scaled = scaled.insetBy(dx: 0.5, dy: 0.5)
+            let inset = scaled.width * (1 - MotionTokens.keyPressScale) / 2
+            scaled = scaled.insetBy(dx: inset, dy: inset)
         }
         let bg: NSColor
         let fg: NSColor

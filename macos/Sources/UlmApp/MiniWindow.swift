@@ -45,21 +45,42 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func applySize(keepTopLeft: Bool = true) {
+    let morph = MiniMorph()
+
+    func applyCornerRadius() {
+        chrome.applyCornerMask()
+    }
+
+    func applySize(keepTopLeft: Bool = true, animated: Bool = false) {
         guard let window else { return }
         let size = miniWindowSize(layout: player.mini.layout, size: player.mini.size)
-        var frame = window.frame
-        let newSize = NSSize(width: size.width, height: size.height)
+        let screen = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? window.frame
+        let corner = miniAnchorCorner(window: LogicalRect(window.frame), screen: LogicalRect(screen))
+        let target: NSRect
         if keepTopLeft {
-            frame.origin.y += frame.size.height - newSize.height
+            target = miniFrameAnchored(
+                window: LogicalRect(window.frame),
+                size: size,
+                corner: corner
+            ).nsRect
+        } else {
+            var frame = window.frame
+            frame.size = NSSize(width: size.width, height: size.height)
+            target = frame
         }
-        frame.size = newSize
-        window.setFrame(frame, display: true)
-        chrome.frame = NSRect(origin: .zero, size: newSize)
-        chrome.applyCornerMask()
-        chrome.needsDisplay = true
-        window.invalidateShadow()
-        persistOrigin()
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let sizeChanged = abs(window.frame.width - target.width) > 0.5 || abs(window.frame.height - target.height) > 0.5
+        let duration = animated && sizeChanged ? MotionTokens.layoutDuration(reduceMotion: reduce) : 0
+        chrome.beginLayoutTransition(animated: duration > 0)
+        morph.animate(window: window, to: target, duration: duration, reduceMotion: reduce || duration == 0) { [weak self] in
+            guard let self else { return }
+            self.chrome.frame = NSRect(origin: .zero, size: target.size)
+            self.chrome.applyCornerMask()
+            self.chrome.endLayoutTransition()
+            self.chrome.needsDisplay = true
+            window.invalidateShadow()
+            self.persistOrigin()
+        }
     }
 
     func applyLevelAndSpaces() {
@@ -178,7 +199,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         guard let raw = sender.representedObject as? String, let layout = MiniLayout(rawValue: raw) else { return }
         player.mini = miniApplyingLayout(player.mini, layout: layout)
         player.persistMini()
-        applySize()
+        applySize(animated: true)
         onStateChange?()
     }
 
@@ -186,7 +207,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         guard let raw = sender.representedObject as? String, let size = MiniSize(rawValue: raw) else { return }
         player.mini = miniApplyingSize(player.mini, size: size)
         player.persistMini()
-        applySize()
+        applySize(animated: true)
         onStateChange?()
     }
 

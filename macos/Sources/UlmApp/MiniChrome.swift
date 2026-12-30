@@ -47,10 +47,10 @@ private func ns(_ r: Int, _ g: Int, _ b: Int) -> NSColor {
 }
 
 enum MiniArt {
-    static func draw(_ image: NSImage?, in rect: NSRect, chrome: MiniChrome) {
+    static func draw(_ image: NSImage?, in rect: NSRect, chrome: MiniChrome, fraction: CGFloat = 1) {
         if let image {
             NSGraphicsContext.current?.imageInterpolation = .high
-            image.draw(in: rect, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: fraction, respectFlipped: true, hints: nil)
             return
         }
         drawPlaceholder(in: rect, chrome: chrome)
