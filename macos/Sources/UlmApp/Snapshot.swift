@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 import UlmCore
 
@@ -419,7 +420,10 @@ enum Snapshot {
         controller.companion = nil
         controller.preferredSource = .local
         _ = controller.engine.play()
-        _ = controller.engine.seek(seconds: 48)
+        let duration = controller.engine.durationSecs
+        if duration > 1 {
+            _ = controller.engine.seek(seconds: duration * 0.42)
+        }
 
         let boardPad: CGFloat = 48
         let labelCol: CGFloat = 28
@@ -462,7 +466,8 @@ enum Snapshot {
             let dim = miniWindowSize(layout: layout, size: size)
             let view = MiniPlayerView(controller: controller)
             view.art = cover?.image
-            view.demoTitle = cover?.title
+            // Small chrome must prove truncation, so S uses a title that cannot fit.
+            view.demoTitle = size == .small ? "Soft Machines for Leaving the North Harbour" : cover?.title
             view.demoArtist = cover?.artist
             view.snapshotHover = hover
             view.hoverProgress = hover ? 1 : 0
@@ -525,7 +530,7 @@ enum Snapshot {
         let boneNone = try miniImage(layout: .tile, size: .medium, cover: nil, hover: false)
         boneNone.draw(at: NSPoint(x: boardPad + labelCol, y: footerY), from: .zero, operation: .sourceOver, fraction: 1)
         StudioType.draw("NO ART", at: NSPoint(x: boardPad + labelCol, y: footerY + boneNone.size.height + 4), color: ink, size: 10, weight: .medium, tracking: 1.2)
-        let hoverCover = MiniDemoArt.cover(at: 4)
+        let hoverCover = MiniDemoArt.cover(at: 1)
         let boneHover = try miniImage(layout: .tile, size: .medium, cover: hoverCover, hover: true)
         boneHover.draw(at: NSPoint(x: boardPad + labelCol + 200, y: footerY), from: .zero, operation: .sourceOver, fraction: 1)
         StudioType.draw("TILE HOVER", at: NSPoint(x: boardPad + labelCol + 200, y: footerY + boneHover.size.height + 4), color: ink, size: 10, weight: .medium, tracking: 1.2)
@@ -615,15 +620,42 @@ enum Snapshot {
     }
 
     private static func drawBlurredWindowCorner() {
-        let rect = NSRect(x: -40, y: -30, width: 420, height: 280)
-        NSColor(srgbRed: 0.86, green: 0.84, blue: 0.80, alpha: 0.55).setFill()
+        let canvas = NSSize(width: 520, height: 380)
+        let window = NSImage(size: canvas)
+        window.lockFocus()
+        NSColor.clear.setFill()
+        NSRect(origin: .zero, size: canvas).fill()
+        let rect = NSRect(x: 50, y: 50, width: 420, height: 280)
+        NSColor(srgbRed: 0.90, green: 0.88, blue: 0.84, alpha: 1).setFill()
         NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
-        NSColor(srgbRed: 0.72, green: 0.70, blue: 0.66, alpha: 0.35).setFill()
+        NSColor(srgbRed: 0.76, green: 0.74, blue: 0.70, alpha: 1).setFill()
         NSRect(x: rect.minX, y: rect.maxY - 28, width: rect.width, height: 28).fill()
-        NSColor(srgbRed: 0.55, green: 0.53, blue: 0.50, alpha: 0.25).setFill()
-        NSBezierPath(ovalIn: NSRect(x: 18, y: rect.maxY - 20, width: 10, height: 10)).fill()
-        NSBezierPath(ovalIn: NSRect(x: 34, y: rect.maxY - 20, width: 10, height: 10)).fill()
-        NSBezierPath(ovalIn: NSRect(x: 50, y: rect.maxY - 20, width: 10, height: 10)).fill()
+        NSColor(srgbRed: 0.55, green: 0.53, blue: 0.50, alpha: 1).setFill()
+        NSBezierPath(ovalIn: NSRect(x: rect.minX + 18, y: rect.maxY - 20, width: 10, height: 10)).fill()
+        NSBezierPath(ovalIn: NSRect(x: rect.minX + 34, y: rect.maxY - 20, width: 10, height: 10)).fill()
+        NSBezierPath(ovalIn: NSRect(x: rect.minX + 50, y: rect.maxY - 20, width: 10, height: 10)).fill()
+        window.unlockFocus()
+
+        guard
+            let tiff = window.tiffRepresentation,
+            let input = CIImage(data: tiff),
+            let filter = CIFilter(name: "CIGaussianBlur")
+        else {
+            return
+        }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(18.0, forKey: kCIInputRadiusKey)
+        guard let output = filter.outputImage else { return }
+        let context = CIContext(options: nil)
+        let extent = input.extent
+        guard let cgImage = context.createCGImage(output, from: extent) else { return }
+        let blurred = NSImage(cgImage: cgImage, size: canvas)
+        blurred.draw(
+            at: NSPoint(x: -90, y: -80),
+            from: .zero,
+            operation: .sourceOver,
+            fraction: 0.94
+        )
     }
 
     private static func writeTower(
