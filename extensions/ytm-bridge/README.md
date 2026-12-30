@@ -53,6 +53,20 @@ Host access is limited to `https://music.youtube.com/*` and
 YouTube Music tab, read its state, and send transport commands. The
 extension does not request the `tabs` permission.
 
+The public policy is [`docs/privacy.md`](../../docs/privacy.md). After
+GitHub Pages is enabled from `/docs` on `main`, it is also at
+<https://elibrumbaugh.github.io/ulm/privacy/>.
+
+## Chrome Web Store
+
+Listing copy, screenshots, and the upload zip are in
+[`docs/chrome-web-store/`](../../docs/chrome-web-store/).
+
+```bash
+python3 scripts/store_assets.py
+extensions/ytm-bridge/scripts/package.sh
+```
+
 ## Icons
 
 Toolbar and store icons come from the Ulm master in `design/icon/`. The 16, 32, and 48 px cuts are pixel-aligned so the grille stays crisp:

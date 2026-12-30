@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · Ulm for YouTube Music</title>
+    <meta
+      name="description"
+      content="Privacy policy for the Ulm for YouTube Music Chrome extension. Playback stays on this Mac."
+    />
+    <style>
+      :root {
+        --bone: #ebe1d9;
+        --ink: #383431;
+        --verm: #e43c19;
+        --rim: #c0b4a8;
+        --muted: #6f6a64;
+        --well: #141414;
+        --well-ink: #ebe1d9;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        background: var(--bone);
+        color: var(--ink);
+        font-family: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+        font-size: 17px;
+        line-height: 1.55;
+      }
+      main {
+        max-width: 38rem;
+        margin: 0 auto;
+        padding: 56px 24px 88px;
+      }
+      .mark {
+        display: block;
+        width: 40px;
+        height: 40px;
+        margin-bottom: 20px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+      }
+      .sub {
+        margin: 0 0 28px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      h2 {
+        margin: 32px 0 10px;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      p, li { margin: 0 0 12px; }
+      ul { margin: 0 0 12px; padding-left: 1.2em; }
+      a { color: var(--ink); }
+      hr {
+        border: 0;
+        border-top: 1px solid var(--rim);
+        margin: 28px 0;
+      }
+      .note {
+        margin-top: 36px;
+        padding: 16px 18px;
+        background: var(--well);
+        color: var(--well-ink);
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      .note a { color: var(--well-ink); }
+      footer {
+        margin-top: 36px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img
+        class="mark"
+        src="icon-128.png"
+        width="40"
+        height="40"
+        alt=""
+      />
+      <h1>Privacy</h1>
+      <p class="sub">Ulm for YouTube Music · Last updated 30 December 2026</p>
+      <p>
+        This policy covers the Chrome extension Ulm for YouTube Music. It lets
+        the Ulm app on the same Mac show and control playback in a
+        music.youtube.com tab.
+      </p>
+
+      <h2>What the extension reads</h2>
+      <p>
+        On https://music.youtube.com the extension reads playback information
+        that YouTube Music already shows in the page:
+      </p>
+      <ul>
+        <li>Track title, artist, and album</li>
+        <li>Elapsed time, duration, playing or paused, and volume</li>
+        <li>Like state</li>
+        <li>Shuffle and repeat</li>
+        <li>Queue titles, artists, durations, and the current index</li>
+        <li>Playlist or queue title when the page shows one</li>
+      </ul>
+      <p>
+        It also notes whether a YouTube Music tab is open, so the toolbar
+        popup can ask you to open one.
+      </p>
+
+      <h2>Where that information goes</h2>
+      <p>
+        The extension sends that playback state only to the Ulm app on the
+        same computer, at http://127.0.0.1:43822. Ulm listens on the loopback
+        interface only. The extension also reads transport commands from that
+        same local port — play, pause, skip, seek, volume, shuffle, repeat,
+        like, and play a queue row — and applies them in the YouTube Music
+        tab.
+      </p>
+      <p>Nothing is sent to the developer. Nothing is sent to any other server.</p>
+
+      <h2>What the extension does not do</h2>
+      <ul>
+        <li>It does not collect, sell, or share personal information.</li>
+        <li>It does not transmit playback data to third parties.</li>
+        <li>It does not use analytics, advertising, or tracking.</li>
+        <li>It does not load or run remote code.</li>
+        <li>It does not read cookies, passwords, or account details.</li>
+        <li>It does not run on sites other than music.youtube.com.</li>
+        <li>It does not keep a browsing history.</li>
+      </ul>
+      <p>
+        The service worker may keep the latest track title in Chrome’s
+        in-memory session storage so the popup can show it. That store is
+        cleared when the browser session ends. The extension does not write a
+        persistent profile.
+      </p>
+
+      <h2>Permissions</h2>
+      <ul>
+        <li>
+          https://music.youtube.com/* — read the player and apply playback
+          commands in the YouTube Music tab.
+        </li>
+        <li>
+          http://127.0.0.1:43822/* — talk to Ulm on this computer.
+        </li>
+      </ul>
+      <p>No other host or API permissions are requested.</p>
+
+      <h2>Limited Use</h2>
+      <p>
+        The use of information received from Google APIs will adhere to the
+        <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>,
+        including the Limited Use requirements.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions about this policy:
+        <a href="https://github.com/elibrumbaugh/ulm/issues">GitHub issues</a>.
+      </p>
+
+      <div class="note">
+        Ulm for YouTube Music is not affiliated with or endorsed by YouTube
+        or Google. YouTube Music is a trademark of Google LLC.
+      </div>
+      <footer>
+        <a href="../">Ulm</a>
+        ·
+        <a href="https://github.com/elibrumbaugh/ulm">Source</a>
+      </footer>
+    </main>
+  </body>
+</html>

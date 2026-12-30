@@ -20,6 +20,10 @@ __pycache__/
 .env.*
 *.pem
 
+# Chrome Web Store zip
+extensions/ytm-bridge/dist-store/
+dist-store/
+
 # Editors and OS
 .DS_Store
 Thumbs.db
