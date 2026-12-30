@@ -561,6 +561,13 @@ enum Snapshot {
         desktop.unlockFocus()
         try writeImage(desktop, to: directory.appendingPathComponent("mini-on-desktop.png"))
 
+        controller.applyAppearance(.bone)
+        let stripCover = MiniDemoArt.cover(at: 2)
+        for size in MiniSize.allCases {
+            let image = try miniImage(layout: .strip, size: size, cover: stripCover, hover: false)
+            try writeImage(image, to: directory.appendingPathComponent("mini-strip-\(size.rawValue).png"))
+        }
+
         controller.mini = .default
         controller.applyAppearance(.bone)
         _ = controller.engine.stop()

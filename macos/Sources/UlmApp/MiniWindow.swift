@@ -71,15 +71,15 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
             target = frame
         }
         let sizeChanged = abs(live.width - target.width) > 0.5 || abs(live.height - target.height) > 0.5
-        let layoutChanged = abs(chrome.bounds.width - target.width) > 0.5 || abs(chrome.bounds.height - target.height) > 0.5
         let keyboard = MotionTokens.keyboardEvent
         let reduce = MotionTokens.reduceMotion
-        let wantsMotion = animated && (sizeChanged || layoutChanged) && !keyboard
+        // A click or redraw must not hide the panel unless the Mini size actually changed.
+        let wantsMotion = animated && sizeChanged && !keyboard && window.isVisible
         chrome.beginLayoutTransition(animated: wantsMotion)
         if !wantsMotion {
             morph.cancel()
-            if sizeChanged || layoutChanged || !window.isVisible {
-                commitMiniFrame(target, front: window.isVisible)
+            if sizeChanged || !window.isVisible {
+                commitMiniFrame(target, front: player.mini.active)
             } else {
                 chrome.frame = NSRect(origin: .zero, size: target.size)
                 chrome.applyCornerMask()
@@ -135,6 +135,30 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         }
         persistOrigin()
         presentedSize = player.mini.size
+    }
+
+    /// Keep Mini on screen, at its layout size, and in front after a click.
+    func keepVisible() {
+        guard let window, player.mini.active else { return }
+        let size = miniWindowSize(layout: player.mini.layout, size: player.mini.size)
+        let screen = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? window.frame
+        let kept = miniFrameAfterStationaryClick(
+            frame: LogicalRect(window.frame),
+            layout: player.mini.layout,
+            size: player.mini.size,
+            screen: LogicalRect(screen)
+        )
+        if abs(window.frame.width - size.width) > 0.5 || abs(window.frame.height - size.height) > 0.5
+            || abs(window.frame.origin.x - kept.x) > 0.5 || abs(window.frame.origin.y - kept.y) > 0.5 {
+            window.setFrame(kept.nsRect, display: true)
+        }
+        chrome.frame = NSRect(origin: .zero, size: NSSize(width: size.width, height: size.height))
+        if !window.isVisible || window.isMiniaturized {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFrontRegardless()
+        }
+        applyLevelAndSpaces()
     }
 
     func applyLevelAndSpaces() {

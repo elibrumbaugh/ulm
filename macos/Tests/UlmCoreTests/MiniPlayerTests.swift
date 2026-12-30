@@ -76,15 +76,25 @@ final class MiniPlayerTests: XCTestCase {
     }
 
     func testWindowSizesMatchTheThreeLayouts() {
-        XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).width, 96)
-        XCTAssertEqual(miniWindowSize(layout: .tile, size: .medium).width, 160)
-        XCTAssertEqual(miniWindowSize(layout: .tile, size: .large).width, 240)
-        XCTAssertEqual(miniWindowSize(layout: .deck, size: .small).height, 159)
-        XCTAssertEqual(miniWindowSize(layout: .deck, size: .medium).height, 241)
-        XCTAssertEqual(miniWindowSize(layout: .deck, size: .large).height, 327)
-        XCTAssertEqual(miniWindowSize(layout: .strip, size: .small).height, 28)
-        XCTAssertEqual(miniArtRect(layout: .strip, size: .large).width, 56)
-        XCTAssertEqual(miniArtPixelSide(layout: .tile, size: .medium, backingScale: 2), 320)
+        XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).width, 112)
+        XCTAssertEqual(miniWindowSize(layout: .tile, size: .medium).width, 168)
+        XCTAssertEqual(miniWindowSize(layout: .tile, size: .large).width, 248)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .small).height, 207)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .medium).height, 265)
+        XCTAssertEqual(miniWindowSize(layout: .deck, size: .large).height, 341)
+        XCTAssertEqual(miniWindowSize(layout: .strip, size: .small).height, 52)
+        XCTAssertEqual(miniWindowSize(layout: .strip, size: .medium).height, 64)
+        XCTAssertEqual(miniWindowSize(layout: .strip, size: .large).height, 80)
+        XCTAssertGreaterThan(miniWindowSize(layout: .strip, size: .medium).height, miniWindowSize(layout: .strip, size: .small).height)
+        XCTAssertGreaterThan(miniWindowSize(layout: .strip, size: .large).height, miniWindowSize(layout: .strip, size: .medium).height)
+        XCTAssertEqual(miniArtRect(layout: .strip, size: .large).width, 80)
+        XCTAssertEqual(miniArtPixelSide(layout: .tile, size: .medium, backingScale: 2), 336)
+        XCTAssertEqual(miniTitlePointSize(size: .small), 11)
+        XCTAssertEqual(miniTitlePointSize(size: .medium), 13)
+        XCTAssertEqual(miniSecondaryPointSize(size: .small), 10)
+        XCTAssertEqual(miniSecondaryPointSize(size: .medium), 11)
+        XCTAssertGreaterThanOrEqual(miniKeyMetrics(size: .small).hit, 24)
+        XCTAssertGreaterThanOrEqual(miniKeyMetrics(size: .medium).hit, 28)
     }
 
     func testSpotifyPicksCoveringThenLargestImage() {
@@ -173,14 +183,67 @@ final class MiniPlayerTests: XCTestCase {
             XCTAssertEqual(layout.progress.maxX, layout.strip.maxX - 8)
             XCTAssertEqual(layout.progress.y - layout.previous.maxY, 8)
             XCTAssertEqual(miniCornerRadius(size: size), size == .small ? 6 : (size == .medium ? 7 : 8))
+            XCTAssertFalse(miniRectsOverlap(layout.next, layout.expand))
+            XCTAssertGreaterThanOrEqual(layout.expand.maxX, layout.next.maxX)
 
             let strip = miniStripLayout(size: size)
+            let window = miniWindowSize(layout: .strip, size: size)
             XCTAssertEqual(strip.progress.x, strip.textX)
-            XCTAssertEqual(strip.progress.maxX, strip.previous.x - 8, accuracy: 0.001)
-            XCTAssertEqual(strip.progress.width, strip.textWidth)
+            XCTAssertEqual(strip.progress.maxX, window.width - 8, accuracy: 0.001)
+            XCTAssertGreaterThan(strip.progress.maxX, strip.expand.maxX)
+            XCTAssertEqual(strip.seekHit.height, 8, accuracy: 0.001)
+            XCTAssertLessThanOrEqual(strip.previous.maxY, strip.seekHit.y)
+            XCTAssertGreaterThanOrEqual(miniHitRect(strip.previous, size: size).height, miniKeyMetrics(size: size).hit)
         }
-        XCTAssertNil(miniDeckLayout(size: .small).artist)
+        XCTAssertNotNil(miniDeckLayout(size: .small).artist)
         XCTAssertNotNil(miniDeckLayout(size: .medium).artist)
+    }
+
+    func testStationaryClicksKeepMiniVisibleOnScreen() {
+        let screen = LogicalRect(x: 0, y: 0, width: 1440, height: 900)
+        for layout in MiniLayout.allCases {
+            for size in MiniSize.allCases {
+                let window = miniWindowSize(layout: layout, size: size)
+                let frame = LogicalRect(x: 120, y: 80, width: window.width, height: window.height)
+                let kept = miniFrameAfterStationaryClick(frame: frame, layout: layout, size: size, screen: screen)
+                XCTAssertEqual(kept.width, window.width, accuracy: 0.001)
+                XCTAssertEqual(kept.height, window.height, accuracy: 0.001)
+                XCTAssertGreaterThan(kept.width, 0)
+                XCTAssertGreaterThan(kept.height, 0)
+                XCTAssertGreaterThanOrEqual(kept.x, screen.minX)
+                XCTAssertGreaterThanOrEqual(kept.y, screen.minY)
+                XCTAssertLessThanOrEqual(kept.maxX, screen.maxX)
+                XCTAssertLessThanOrEqual(kept.maxY, screen.maxY)
+
+                let background = miniClickRole(layout: layout, size: size, x: window.width / 2, y: 4, tileControlsVisible: true)
+                if layout != .tile {
+                    XCTAssertEqual(background, .background)
+                }
+                let keys: (LogicalRect, LogicalRect, LogicalRect, LogicalRect)
+                switch layout {
+                case .tile:
+                    let tile = miniTileControlRects(size: size)
+                    keys = (tile.previous, tile.play, tile.next, tile.expand)
+                case .deck:
+                    let deck = miniDeckLayout(size: size)
+                    keys = (deck.previous, deck.play, deck.next, deck.expand)
+                case .strip:
+                    let strip = miniStripLayout(size: size)
+                    keys = (strip.previous, strip.play, strip.next, strip.expand)
+                }
+                XCTAssertEqual(miniClickRole(layout: layout, size: size, x: keys.0.x + 2, y: keys.0.y + 2, tileControlsVisible: true), .previous)
+                XCTAssertEqual(miniClickRole(layout: layout, size: size, x: keys.1.x + 2, y: keys.1.y + 2, tileControlsVisible: true), .play)
+                XCTAssertEqual(miniClickRole(layout: layout, size: size, x: keys.2.x + 2, y: keys.2.y + 2, tileControlsVisible: true), .next)
+                XCTAssertEqual(miniClickRole(layout: layout, size: size, x: keys.3.x + 2, y: keys.3.y + 2, tileControlsVisible: true), .expand)
+                if layout == .strip {
+                    let strip = miniStripLayout(size: size)
+                    XCTAssertEqual(
+                        miniClickRole(layout: layout, size: size, x: strip.progress.x + 4, y: strip.seekHit.y + 2, tileControlsVisible: false),
+                        .seek
+                    )
+                }
+            }
+        }
     }
 
     func testSnapMiniWindowToScreenEdge() {

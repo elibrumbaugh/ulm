@@ -46,7 +46,7 @@ The repository does not bundle classic skins, third-party skins, or commercial p
 
 ### Mini player
 
-View › Mini Player (`⇧⌘M`) collapses the tower into a floating Mini window. Tile is art only, with transport on hover. Deck stacks a Braun control strip under the art. Strip is a horizontal bar. Each layout has S, M, and L sizes. Double-click Mini to restore the full player. Mini remembers its place, layout, and size. Always on Top defaults to on.
+View › Mini Player (`⇧⌘M`) collapses the tower into a floating Mini window. Tile is art only, with transport on hover or click. Deck stacks a Braun control strip under the art. Strip is a horizontal bar. Each layout has S, M, and L sizes. The expand key, a double-click on the art or background, `⇧⌘M`, and Show Full Player restore the tower. Mini remembers its place, layout, and size. Always on Top defaults to on.
 
 ![Ulm Mini player on a quiet desktop](docs/renders/macos/mini-on-desktop.png)
 

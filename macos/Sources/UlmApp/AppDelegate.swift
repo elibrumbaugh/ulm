@@ -909,10 +909,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "moved":
             miniWC?.snapToScreen()
             miniWC?.persistOrigin()
+            miniWC?.keepVisible()
+            return
+        case "expand":
+            exitMini()
+            return
         default:
             break
         }
         controller.refresh()
+        miniWC?.keepVisible()
     }
 
     @objc func useBone() {

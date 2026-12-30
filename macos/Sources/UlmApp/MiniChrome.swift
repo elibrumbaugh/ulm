@@ -19,7 +19,7 @@ struct MiniChrome {
         verm: ns(228, 60, 25),
         rim: ns(192, 180, 168),
         recessed: ns(226, 214, 204),
-        muted: ns(122, 112, 104),
+        muted: ns(102, 92, 84),
         key: ns(242, 234, 227),
         overlay: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.72),
         dark: false
@@ -31,7 +31,7 @@ struct MiniChrome {
         verm: ns(228, 60, 25),
         rim: ns(56, 56, 53),
         recessed: ns(20, 20, 19),
-        muted: ns(158, 154, 146),
+        muted: ns(168, 164, 156),
         key: ns(38, 38, 36),
         overlay: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.55),
         dark: true
