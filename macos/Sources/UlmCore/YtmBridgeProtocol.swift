@@ -39,6 +39,8 @@ public struct YtmBridgeState: Equatable, Sendable {
     public var currentIndex: Int?
     public var playlistTitle: String
     public var listUnavailable: Bool
+    public var shuffle: Bool
+    public var repeatMode: CompanionRepeatMode
 
     public init(
         title: String = "",
@@ -52,7 +54,9 @@ public struct YtmBridgeState: Equatable, Sendable {
         queue: [YtmQueueItem] = [],
         currentIndex: Int? = nil,
         playlistTitle: String = "",
-        listUnavailable: Bool = false
+        listUnavailable: Bool = false,
+        shuffle: Bool = false,
+        repeatMode: CompanionRepeatMode = .off
     ) {
         self.title = title
         self.artist = artist
@@ -66,6 +70,8 @@ public struct YtmBridgeState: Equatable, Sendable {
         self.currentIndex = currentIndex
         self.playlistTitle = playlistTitle
         self.listUnavailable = listUnavailable
+        self.shuffle = shuffle
+        self.repeatMode = repeatMode
     }
 
     public var asExternalTrack: ExternalTrack? {
@@ -79,7 +85,9 @@ public struct YtmBridgeState: Equatable, Sendable {
             positionSecs: elapsedSecs,
             playing: playing,
             volume: volume,
-            liked: liked
+            liked: liked,
+            shuffle: shuffle,
+            repeatMode: repeatMode
         )
     }
 }
@@ -123,6 +131,8 @@ public func encodeYtmBridgeState(_ state: YtmBridgeState) -> Data? {
         "queue": queue,
         "playlistTitle": state.playlistTitle,
         "listUnavailable": state.listUnavailable,
+        "shuffle": state.shuffle,
+        "repeat": state.repeatMode.rawValue,
     ]
     if let currentIndex = state.currentIndex {
         root["currentIndex"] = currentIndex
@@ -161,8 +171,10 @@ public func decodeYtmBridgeState(_ data: Data) -> YtmBridgeState? {
         liked: jsonBool(root["liked"]),
         queue: queue,
         currentIndex: jsonInt(root["currentIndex"]),
-        playlistTitle: root["playlistTitle"] as? String ?? "",
-        listUnavailable: jsonBool(root["listUnavailable"])
+        playlistTitle: sanitizedCompanionListTitle(root["playlistTitle"] as? String ?? "", fallback: ""),
+        listUnavailable: jsonBool(root["listUnavailable"]),
+        shuffle: jsonBool(root["shuffle"]),
+        repeatMode: CompanionRepeatMode.fromYtm(root["repeat"] as? String)
     )
 }
 

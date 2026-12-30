@@ -147,13 +147,17 @@ class CompactChromeView: NSView {
         let next = hoverTarget(logicalPoint(from: event))
         if next != hovered {
             hovered = next
+            applyTooltip(for: next)
             needsDisplay = true
+        } else if next != nil {
+            applyTooltip(for: next)
         }
     }
 
     override func mouseExited(with event: NSEvent) {
         if hovered != nil {
             hovered = nil
+            applyTooltip(for: nil)
             needsDisplay = true
         }
     }
@@ -227,18 +231,21 @@ class CompactChromeView: NSView {
         }
     }
 
-    func drawKey(_ id: String, rect: NSRect, label: String, active: Bool, play: Bool = false) {
+    func drawKey(_ id: String, rect: NSRect, label: String, active: Bool, play: Bool = false, enabled: Bool = true) {
         let p = controller.palette
         var scaled = R(rect.minX, rect.minY, rect.width, rect.height)
-        let pressedNow = pressed == id
-        let hoveredNow = hovered == id && !pressedNow
+        let pressedNow = enabled && pressed == id
+        let hoveredNow = enabled && hovered == id && !pressedNow
         if pressedNow {
             scaled = scaled.insetBy(dx: hairline(), dy: hairline())
         }
         let radius = studio ? S(2.5) : 0
         let bg: NSColor
         let fg: NSColor
-        if play {
+        if !enabled {
+            bg = p.panel
+            fg = disabledKeyInk(on: p.panel, ink: p.ink)
+        } else if play {
             bg = pressedNow ? p.pressed : p.accent
             fg = pressedNow ? p.ink : p.canvas
         } else if pressedNow {
@@ -255,15 +262,38 @@ class CompactChromeView: NSView {
             fg = p.ink
         }
         if studio {
-            fillRound(scaled, bg, radius: radius)
-            strokeRound(scaled, play ? p.accent : (active ? p.ink : p.keyLine), radius: radius, width: hairline())
+            if enabled {
+                fillRound(scaled, bg, radius: radius)
+                strokeRound(scaled, play ? p.accent : (active ? p.ink : p.keyLine), radius: radius, width: hairline())
+            }
             StudioType.drawCentered(label, in: scaled, color: fg, size: S(6.5), weight: .medium, digits: false)
         } else {
-            fill(scaled, bg)
-            stroke(scaled, p.ink)
+            if enabled {
+                fill(scaled, bg)
+                stroke(scaled, p.ink)
+            }
             PixelFont.draw(label, at: NSPoint(x: scaled.minX + 2, y: scaled.minY + 1), color: fg, size: 7)
         }
     }
+
+    /// Disabled labels sit about 38% of the way from the deck toward ink.
+    func disabledKeyInk(on background: NSColor, ink: NSColor) -> NSColor {
+        let bg = background.usingColorSpace(.sRGB) ?? background
+        let fg = ink.usingColorSpace(.sRGB) ?? ink
+        let t: CGFloat = 0.38
+        return NSColor(
+            srgbRed: bg.redComponent + (fg.redComponent - bg.redComponent) * t,
+            green: bg.greenComponent + (fg.greenComponent - bg.greenComponent) * t,
+            blue: bg.blueComponent + (fg.blueComponent - bg.blueComponent) * t,
+            alpha: 1
+        )
+    }
+
+    func applyTooltip(for id: String?) {
+        toolTip = tooltip(for: id)
+    }
+
+    func tooltip(for id: String?) -> String? { nil }
 
     func drawAperture(_ rect: NSRect, radius: CGFloat = 3) {
         let p = controller.palette
@@ -337,12 +367,40 @@ final class MainPlayerView: CompactChromeView {
 
         drawTransport(model)
         drawVolume(model)
-        drawKey("eqwin", rect: NSRect(x: 8, y: 97, width: 32, height: 13), label: "EQ", active: controller.eqVisible)
+        let matrix = controller.controlMatrix
+        drawKey("eqwin", rect: NSRect(x: 8, y: 97, width: 32, height: 13), label: "EQ", active: controller.eqVisible && matrix.equalizer.enabled, enabled: matrix.equalizer.enabled)
         drawKey("plwin", rect: NSRect(x: 44, y: 97, width: 32, height: 13), label: "PL", active: controller.playlistVisible)
-        drawKey("shuffle", rect: NSRect(x: 80, y: 97, width: 32, height: 13), label: "SHF", active: model.shuffle)
-        let rpt = model.repeatMode == .one ? "R1" : "RPT"
-        drawKey("repeat", rect: NSRect(x: 116, y: 97, width: 32, height: 13), label: rpt, active: model.repeatMode != .off)
+        drawKey("shuffle", rect: NSRect(x: 80, y: 97, width: 32, height: 13), label: "SHF", active: controller.displayShuffle && matrix.shuffle.enabled, enabled: matrix.shuffle.enabled)
+        let rpt = controller.displayRepeatMode == .one ? "R1" : "RPT"
+        drawKey("repeat", rect: NSRect(x: 116, y: 97, width: 32, height: 13), label: rpt, active: controller.displayRepeatMode != .off && matrix.repeat.enabled, enabled: matrix.repeat.enabled)
         drawKey("open", rect: NSRect(x: 223, y: 97, width: 44, height: 13), label: "OPEN", active: false)
+    }
+
+    private func mainControlEnabled(_ id: String) -> Bool {
+        let matrix = controller.controlMatrix
+        switch id {
+        case "eqwin": return matrix.equalizer.enabled
+        case "shuffle": return matrix.shuffle.enabled
+        case "repeat": return matrix.repeat.enabled
+        case "seek": return matrix.seek.enabled
+        case "volume": return matrix.volume.enabled
+        case "like": return matrix.like.enabled
+        default: return true
+        }
+    }
+
+    override func tooltip(for id: String?) -> String? {
+        guard let id else { return nil }
+        let matrix = controller.controlMatrix
+        switch id {
+        case "eqwin": return matrix.equalizer.tooltip
+        case "shuffle": return matrix.shuffle.tooltip
+        case "repeat": return matrix.repeat.tooltip
+        case "seek": return matrix.seek.tooltip
+        case "volume": return matrix.volume.tooltip
+        case "like": return matrix.like.tooltip
+        default: return nil
+        }
     }
 
     private func drawSourcePill() {
@@ -467,11 +525,12 @@ final class MainPlayerView: CompactChromeView {
         drawSeek(model)
         drawTransport(model)
         drawVolume(model)
-        drawKey("eqwin", rect: NSRect(x: 232, y: 80, width: 18, height: 10), label: "EQ", active: controller.eqVisible)
+        let matrix = controller.controlMatrix
+        drawKey("eqwin", rect: NSRect(x: 232, y: 80, width: 18, height: 10), label: "EQ", active: controller.eqVisible && matrix.equalizer.enabled, enabled: matrix.equalizer.enabled)
         drawKey("plwin", rect: NSRect(x: 252, y: 80, width: 18, height: 10), label: "PL", active: controller.playlistVisible)
         drawKey("alwaysontop", rect: NSRect(x: 232, y: 92, width: 18, height: 10), label: "A", active: controller.alwaysOnTop)
-        drawKey("shuffle", rect: NSRect(x: 8, y: 104, width: 48, height: 10), label: "SHUFFLE", active: model.shuffle)
-        drawKey("repeat", rect: NSRect(x: 60, y: 104, width: 44, height: 10), label: "REPEAT", active: model.repeatMode != .off)
+        drawKey("shuffle", rect: NSRect(x: 8, y: 104, width: 48, height: 10), label: "SHUFFLE", active: controller.displayShuffle && matrix.shuffle.enabled, enabled: matrix.shuffle.enabled)
+        drawKey("repeat", rect: NSRect(x: 60, y: 104, width: 44, height: 10), label: "REPEAT", active: controller.displayRepeatMode != .off && matrix.repeat.enabled, enabled: matrix.repeat.enabled)
         drawKey("open", rect: NSRect(x: 108, y: 104, width: 32, height: 10), label: "OPEN", active: false)
     }
 
@@ -709,7 +768,13 @@ final class MainPlayerView: CompactChromeView {
             return
         }
         if controller.mainShaded { return }
-        pressed = hitTarget(pt)
+        let target = hitTarget(pt)
+        if let target, !mainControlEnabled(target) {
+            pressed = nil
+            needsDisplay = true
+            return
+        }
+        pressed = target
         needsDisplay = true
         if pressed == "seek", controller.companionSeekEnabled {
             if controller.showingCompanion { controller.beginCompanionSeekDrag() }
@@ -738,6 +803,7 @@ final class MainPlayerView: CompactChromeView {
         let pt = logicalPoint(from: event)
         defer { pressed = nil; needsDisplay = true }
         guard let id = pressed ?? hitTarget(pt) else { return }
+        let matrix = controller.controlMatrix
         switch id {
         case "time":
             controller.showRemaining.toggle()
@@ -748,9 +814,15 @@ final class MainPlayerView: CompactChromeView {
         case "title":
             onAction?("focus")
         case "like":
-            onAction?("like")
+            if matrix.like.enabled { onAction?("like") }
         case "source":
             onAction?("source")
+        case "eqwin":
+            if matrix.equalizer.enabled { onAction?("eqwin") }
+        case "shuffle":
+            if matrix.shuffle.enabled { onAction?("shuffle") }
+        case "repeat":
+            if matrix.repeat.enabled { onAction?("repeat") }
         case "seek", "volume", "shade", "close":
             break
         default:
@@ -1097,20 +1169,35 @@ final class PlaylistView: CompactChromeView {
         R(1, deckTop, 273, studio ? 0.5 : 1).fill()
         let keyH: CGFloat = studio ? 13 : 12
         let keyW: CGFloat = studio ? 32 : 28
-        drawKey("add", rect: NSRect(x: 8, y: height - 18, width: keyW, height: keyH), label: "ADD", active: false)
-        drawKey("rem", rect: NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: keyH), label: "REM", active: false)
-        drawKey("clear", rect: NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: keyH), label: "CLR", active: false)
-        let known: [Double]
-        if showingQueue {
-            known = queueRows.compactMap(\.durationSecs).filter { $0 >= 0 }
+        let matrix = controller.controlMatrix
+        drawKey("add", rect: NSRect(x: 8, y: height - 18, width: keyW, height: keyH), label: "ADD", active: false, enabled: matrix.playlistAdd.enabled)
+        drawKey("rem", rect: NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: keyH), label: "REM", active: false, enabled: matrix.playlistRemove.enabled)
+        drawKey("clear", rect: NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: keyH), label: "CLR", active: false, enabled: matrix.playlistClear.enabled)
+        let durations: [Double?]
+        if showingList {
+            durations = controller.companionListRows.map(\.durationSecs)
+        } else if showingQueue || (controller.showingCompanionPlaylistChrome && controller.companionPlaylistPane == .queue) {
+            durations = queueRows.map(\.durationSecs)
         } else {
-            known = model.rows.compactMap(\.durationSecs).filter { $0 >= 0 }
+            durations = model.rows.map(\.durationSecs)
         }
-        let total = known.isEmpty ? "--:--" : formatClock(known.reduce(0, +))
-        if studio {
-            StudioType.drawRight(total, right: S(267), y: S(height - 16), color: p.ink, size: S(9), digits: true)
-        } else {
-            PixelFont.draw(total, at: NSPoint(x: 220, y: height - 16), color: p.ok, size: 8)
+        if let total = companionPlaylistTotalLabel(durations) {
+            if studio {
+                StudioType.drawRight(total, right: S(267), y: S(height - 16), color: p.ink, size: S(9), digits: true)
+            } else {
+                PixelFont.draw(total, at: NSPoint(x: 220, y: height - 16), color: p.ok, size: 8)
+            }
+        }
+    }
+
+    override func tooltip(for id: String?) -> String? {
+        guard let id else { return nil }
+        let matrix = controller.controlMatrix
+        switch id {
+        case "add": return matrix.playlistAdd.tooltip
+        case "rem": return matrix.playlistRemove.tooltip
+        case "clear": return matrix.playlistClear.tooltip
+        default: return nil
         }
     }
 
@@ -1149,7 +1236,9 @@ final class PlaylistView: CompactChromeView {
         if controller.playlistShaded { return }
         let height = controller.playlistHeight
         let keyW: CGFloat = studio ? 32 : 28
+        let matrix = controller.controlMatrix
         if hit(pt, NSRect(x: 8, y: height - 18, width: keyW, height: 13)) {
+            guard matrix.playlistAdd.enabled else { return }
             pressed = "add"
             needsDisplay = true
             onAction?("add")
@@ -1158,6 +1247,7 @@ final class PlaylistView: CompactChromeView {
             return
         }
         if hit(pt, NSRect(x: studio ? 44 : 40, y: height - 18, width: keyW, height: 13)) {
+            guard matrix.playlistRemove.enabled else { return }
             pressed = "rem"
             needsDisplay = true
             onAction?("rem")
@@ -1166,6 +1256,7 @@ final class PlaylistView: CompactChromeView {
             return
         }
         if hit(pt, NSRect(x: studio ? 80 : 72, y: height - 18, width: keyW, height: 13)) {
+            guard matrix.playlistClear.enabled else { return }
             pressed = "clear"
             needsDisplay = true
             onAction?("clear")
@@ -1350,7 +1441,15 @@ final class PlaylistView: CompactChromeView {
             controller.selectedPlaylistIndex = max(controller.selectedPlaylistIndex - 1, 0)
             controller.refresh()
         case 125:
-            controller.selectedPlaylistIndex = min(controller.selectedPlaylistIndex + 1, max(controller.model.rows.count - 1, 0))
+            let count: Int
+            if controller.showingCompanionList {
+                count = controller.companionListRows.count
+            } else if controller.showingCompanionPlaylistChrome {
+                count = companionQueueRows().count
+            } else {
+                count = controller.model.rows.count
+            }
+            controller.selectedPlaylistIndex = min(controller.selectedPlaylistIndex + 1, max(count - 1, 0))
             controller.refresh()
         case 36:
             if controller.showingCompanionList || controller.showingCompanionQueue {
@@ -1360,7 +1459,9 @@ final class PlaylistView: CompactChromeView {
             }
             controller.refresh()
         case 51, 117:
-            onAction?("rem")
+            if controller.controlMatrix.playlistRemove.enabled {
+                onAction?("rem")
+            }
         default:
             super.keyDown(with: event)
         }

@@ -64,11 +64,70 @@
   }
 
   function playlistTitle() {
+    const candidates = [
+      text(document.querySelector("ytmusic-player-page .content-info-wrapper .title")),
+      text(document.querySelector("ytmusic-player-queue .title")),
+      text(document.querySelector("ytmusic-player-bar .subtitle")),
+    ];
+    for (const candidate of candidates) {
+      if (candidate && !isChromeCaption(candidate)) return candidate;
+    }
+    return "";
+  }
+
+  function isChromeCaption(value) {
+    const folded = String(value || "").trim().toLowerCase();
     return (
-      text(document.querySelector("ytmusic-player-queue .title, ytmusic-player-page .content-info-wrapper .title")) ||
-      text(document.querySelector("ytmusic-player-bar .subtitle")) ||
-      ""
+      !folded ||
+      folded === "autoplay is on" ||
+      folded === "autoplay is off" ||
+      folded === "autoplay" ||
+      folded === "up next" ||
+      folded === "queue" ||
+      folded.startsWith("autoplay")
     );
+  }
+
+  function shuffleButton() {
+    return document.querySelector(
+      "ytmusic-player-bar .shuffle, ytmusic-player-bar [aria-label*='Shuffle'], ytmusic-player-bar [title*='Shuffle']"
+    );
+  }
+
+  function repeatButton() {
+    return document.querySelector(
+      "ytmusic-player-bar .repeat, ytmusic-player-bar [aria-label*='Repeat'], ytmusic-player-bar [title*='Repeat']"
+    );
+  }
+
+  function shuffleOn() {
+    const node = shuffleButton();
+    if (!node) return false;
+    const pressed = node.getAttribute("aria-pressed") || node.querySelector("[aria-pressed]")?.getAttribute("aria-pressed");
+    if (pressed === "true") return true;
+    if (pressed === "false") return false;
+    const label = (
+      node.getAttribute("aria-label") ||
+      node.getAttribute("title") ||
+      node.querySelector("[aria-label]")?.getAttribute("aria-label") ||
+      ""
+    ).toLowerCase();
+    return label.includes("unshuffle") || label.includes("shuffle on") || node.hasAttribute("shuffle-on") || node.classList.contains("style-scope-active");
+  }
+
+  function repeatMode() {
+    const node = repeatButton();
+    if (!node) return "off";
+    const label = (
+      node.getAttribute("aria-label") ||
+      node.getAttribute("title") ||
+      node.querySelector("[aria-label]")?.getAttribute("aria-label") ||
+      node.getAttribute("repeat-mode") ||
+      ""
+    ).toLowerCase();
+    if (label.includes("one") || label.includes("single")) return "one";
+    if (label.includes("all") || label.includes("on") || node.getAttribute("aria-pressed") === "true") return "all";
+    return "off";
   }
 
   function readState() {
@@ -113,6 +172,8 @@
       currentIndex: currentQueueIndex(queue),
       playlistTitle: playlistTitle(),
       listUnavailable,
+      shuffle: shuffleOn(),
+      repeat: repeatMode(),
     };
   }
 
@@ -128,6 +189,29 @@
       case "playPause":
         click("#play-pause-button, .play-pause-button, ytmusic-player-bar #play-pause-button");
         break;
+      case "pause":
+        if (media && !media.paused) {
+          click("#play-pause-button, .play-pause-button, ytmusic-player-bar #play-pause-button");
+        }
+        break;
+      case "stop":
+        if (media) {
+          media.pause();
+          media.currentTime = 0;
+        } else {
+          click("#play-pause-button, .play-pause-button, ytmusic-player-bar #play-pause-button");
+        }
+        break;
+      case "shuffle": {
+        const node = shuffleButton();
+        if (node) node.click();
+        break;
+      }
+      case "repeat": {
+        const node = repeatButton();
+        if (node) node.click();
+        break;
+      }
       case "next":
         click(".next-button, ytmusic-player-bar .next-button");
         break;

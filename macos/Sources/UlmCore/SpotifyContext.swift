@@ -35,12 +35,23 @@ public struct SpotifyPlaybackContext: Equatable, Sendable {
     public var uri: String
     public var currentURI: String
     public var currentTitle: String
+    public var shuffle: Bool
+    public var repeatMode: CompanionRepeatMode
 
-    public init(type: String = "", uri: String = "", currentURI: String = "", currentTitle: String = "") {
+    public init(
+        type: String = "",
+        uri: String = "",
+        currentURI: String = "",
+        currentTitle: String = "",
+        shuffle: Bool = false,
+        repeatMode: CompanionRepeatMode = .off
+    ) {
         self.type = type
         self.uri = uri
         self.currentURI = currentURI
         self.currentTitle = currentTitle
+        self.shuffle = shuffle
+        self.repeatMode = repeatMode
     }
 
     public var resolved: SpotifyResolvedContext {
@@ -221,7 +232,9 @@ public func parseSpotifyPlayerJSON(_ data: Data) -> SpotifyPlaybackContext? {
         type: (context?["type"] as? String ?? "").lowercased(),
         uri: rawURI,
         currentURI: item?["uri"] as? String ?? "",
-        currentTitle: item?["name"] as? String ?? ""
+        currentTitle: item?["name"] as? String ?? "",
+        shuffle: jsonBool(root["shuffle_state"]),
+        repeatMode: CompanionRepeatMode.fromSpotify(root["repeat_state"] as? String)
     )
 }
 

@@ -17,6 +17,9 @@ The shell:
 - Jump-to-Track (`J` / `⌘J`), like/save (`L`), source pill, global hotkeys, and an optional menu bar icon
 - YouTube Music Bridge extension in `extensions/ytm-bridge`, talking to Ulm on `127.0.0.1:43822`
 - Standard Edit menu so Settings text fields accept ⌘V / ⌘C / ⌘X / ⌘A
+- Standard application, Window, and Help menus, including Hide Ulm and Services
+- Finder document types for the audio formats Ulm already opens
+- Companion shuffle, repeat, stop, and dimmed EQ / playlist-edit keys, documented in [`docs/companion-controls.md`](../docs/companion-controls.md)
 
 ## Build
 
@@ -44,6 +47,7 @@ Snapshots of the AppKit views:
 
 ```bash
 macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos
+macos/dist/Ulm.app/Contents/MacOS/Ulm --snapshot docs/renders/macos --snapshot-mode companion --snapshot-skin charcoal
 ```
 
 Classic `.wsz` files are loaded only from paths you supply. The app does not

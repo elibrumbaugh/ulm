@@ -29,9 +29,20 @@ scale() {
 }
 
 # The heavier small cut is reserved for the 16 pt slots.
-scale "$SMALL" 16 icon_16x16.png
+# 16 px and 32 px non-Retina slices are hand-tuned in design/icon/generate_icons.py.
+TUNED16="$ROOT/design/icon/ulm-icon-16.png"
+TUNED32="$ROOT/design/icon/ulm-icon-32.png"
+if [[ -f "$TUNED16" ]]; then
+  cp "$TUNED16" "$ICONSET/icon_16x16.png"
+else
+  scale "$SMALL" 16 icon_16x16.png
+fi
 scale "$SMALL" 32 icon_16x16@2x.png
-scale "$MASTER" 32 icon_32x32.png
+if [[ -f "$TUNED32" ]]; then
+  cp "$TUNED32" "$ICONSET/icon_32x32.png"
+else
+  scale "$MASTER" 32 icon_32x32.png
+fi
 scale "$MASTER" 64 icon_32x32@2x.png
 scale "$MASTER" 128 icon_128x128.png
 scale "$MASTER" 256 icon_128x128@2x.png
@@ -42,13 +53,15 @@ scale "$MASTER" 1024 icon_512x512@2x.png
 
 iconutil -c icns "$ICONSET" -o "$OUT/Ulm.icns"
 mkdir -p "$ROOT/docs/renders/macos"
-python3 - "$MASTER" "$SMALL" "$ROOT/docs/renders/macos/icon-preview.png" <<'PY'
+python3 - "$MASTER" "$SMALL" "$ROOT/docs/renders/macos/icon-preview.png" "$ROOT" <<'PY'
+import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
 master = Image.open(sys.argv[1]).convert("RGBA")
 small = Image.open(sys.argv[2]).convert("RGBA")
 out_path = sys.argv[3]
+root = sys.argv[4]
 sizes = [256, 128, 64, 32, 16]
 pad = 28
 label_h = 28
@@ -77,8 +90,15 @@ for row, (title, bg, ink) in enumerate(rows):
     draw.text((pad, y0 + 8), title, fill=ink, font=font)
     x = pad
     for size in sizes:
-        source = small if size == 16 else master
-        icon = source.resize((size, size), Image.Resampling.LANCZOS)
+        tuned16 = os.path.join(root, "design/icon/ulm-icon-16.png")
+        tuned32 = os.path.join(root, "design/icon/ulm-icon-32.png")
+        if size == 16 and os.path.exists(tuned16):
+            icon = Image.open(tuned16).convert("RGBA")
+        elif size == 32 and os.path.exists(tuned32):
+            icon = Image.open(tuned32).convert("RGBA")
+        else:
+            source = small if size == 16 else master
+            icon = source.resize((size, size), Image.Resampling.LANCZOS)
         top = y0 + label_h + (256 - size) // 2
         canvas.alpha_composite(icon, (x, top))
         label = f"{size}"

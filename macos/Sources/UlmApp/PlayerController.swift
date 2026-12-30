@@ -62,6 +62,8 @@ final class PlayerController {
     var lastManualPlaylistScrollAt: TimeInterval?
     var lastCompanionListIdentity: String = ""
     var lastError: String?
+    var onSkinLoadFailed: ((String) -> Void)?
+    var snapshotLocked = false
     var onChange: (() -> Void)?
     var followExternal: Bool
     var companion: ExternalTrack?
@@ -84,38 +86,49 @@ final class PlayerController {
     var lastSeekSentAt: TimeInterval?
     var lastVolumeSentAt: TimeInterval?
 
-    init(headless: Bool = false) {
+    init(headless: Bool = false, snapshot: Bool = false) {
         engine = UlmEngineHandle(headless: headless)
         skinPath = defaultStudioSkinPath()
         palette = SkinPalette.load(path: skinPath) ?? .studioFallback
         scale = IntegerScale.launchDefault
         engine.volume = 0.8
         engine.eqEnabled = true
-        if UserDefaults.standard.object(forKey: "ulm.followExternal") == nil {
+        snapshotLocked = snapshot
+        if snapshot {
             followExternal = true
-        } else {
-            followExternal = UserDefaults.standard.bool(forKey: "ulm.followExternal")
-        }
-        if UserDefaults.standard.object(forKey: "ulm.liveVisualizer") == nil {
             liveVisualizerEnabled = true
-        } else {
-            liveVisualizerEnabled = UserDefaults.standard.bool(forKey: "ulm.liveVisualizer")
-        }
-        alwaysOnTop = UserDefaults.standard.bool(forKey: "ulm.alwaysOnTop")
-        autoHideEqInCompanion = UserDefaults.standard.bool(forKey: "ulm.autoHideEqCompanion")
-        if let raw = UserDefaults.standard.string(forKey: "ulm.preferredSource"),
-           let stored = PreferredCompanionSource(rawValue: raw) {
-            preferredSource = stored
-        } else {
+            alwaysOnTop = false
+            autoHideEqInCompanion = false
             preferredSource = .auto
-        }
-        if UserDefaults.standard.object(forKey: "ulm.globalHotkeys") == nil {
-            globalHotkeysEnabled = true
+            globalHotkeysEnabled = false
+            menuBarEnabled = false
         } else {
-            globalHotkeysEnabled = UserDefaults.standard.bool(forKey: "ulm.globalHotkeys")
+            if UserDefaults.standard.object(forKey: "ulm.followExternal") == nil {
+                followExternal = true
+            } else {
+                followExternal = UserDefaults.standard.bool(forKey: "ulm.followExternal")
+            }
+            if UserDefaults.standard.object(forKey: "ulm.liveVisualizer") == nil {
+                liveVisualizerEnabled = true
+            } else {
+                liveVisualizerEnabled = UserDefaults.standard.bool(forKey: "ulm.liveVisualizer")
+            }
+            alwaysOnTop = UserDefaults.standard.bool(forKey: "ulm.alwaysOnTop")
+            autoHideEqInCompanion = UserDefaults.standard.bool(forKey: "ulm.autoHideEqCompanion")
+            if let raw = UserDefaults.standard.string(forKey: "ulm.preferredSource"),
+               let stored = PreferredCompanionSource(rawValue: raw) {
+                preferredSource = stored
+            } else {
+                preferredSource = .auto
+            }
+            if UserDefaults.standard.object(forKey: "ulm.globalHotkeys") == nil {
+                globalHotkeysEnabled = true
+            } else {
+                globalHotkeysEnabled = UserDefaults.standard.bool(forKey: "ulm.globalHotkeys")
+            }
+            menuBarEnabled = UserDefaults.standard.bool(forKey: "ulm.menuBar")
+            ytmBridge.start()
         }
-        menuBarEnabled = UserDefaults.standard.bool(forKey: "ulm.menuBar")
-        ytmBridge.start()
     }
 
     var showingCompanion: Bool {
@@ -156,6 +169,52 @@ final class PlayerController {
             return ytmBridge.connected
         }
         return false
+    }
+
+    var youtubeJavaScriptAvailable: Bool {
+        showingCompanion && companion?.source == .youtubeMusic
+    }
+
+    var spotifyAppleScriptAvailable: Bool {
+        showingCompanion && companion?.source == .spotify
+    }
+
+    var controlMatrix: CompanionControlMatrix {
+        companionControlMatrix(
+            showingCompanion: showingCompanion,
+            source: companion?.source,
+            spotifyWebAPIReady: spotifySession.webAPIPlaybackReady,
+            spotifyAppleScriptAvailable: spotifyAppleScriptAvailable,
+            youtubeBridgeConnected: ytmBridge.connected,
+            youtubeJavaScriptAvailable: youtubeJavaScriptAvailable,
+            likeEnabled: likeEnabled,
+            seekEnabled: companionSeekEnabled,
+            volumeEnabled: companionVolumeEnabled
+        )
+    }
+
+    var displayShuffle: Bool {
+        if showingCompanion, companion?.source == .spotify {
+            if spotifySession.webAPIPlaybackReady { return spotifySession.shuffle }
+            return companion?.shuffle ?? false
+        }
+        if showingCompanion, companion?.source == .youtubeMusic {
+            if ytmBridge.connected { return ytmBridge.state.shuffle }
+            return companion?.shuffle ?? false
+        }
+        return engine.shuffle
+    }
+
+    var displayRepeatMode: RepeatCycle {
+        if showingCompanion, companion?.source == .spotify {
+            if spotifySession.webAPIPlaybackReady { return spotifySession.repeatMode.cycle }
+            return companion?.repeatMode?.cycle ?? .off
+        }
+        if showingCompanion, companion?.source == .youtubeMusic {
+            if ytmBridge.connected { return ytmBridge.state.repeatMode.cycle }
+            return companion?.repeatMode?.cycle ?? .off
+        }
+        return engine.repeatMode
     }
 
     var displayTitle: String {
@@ -455,8 +514,10 @@ final class PlayerController {
             return name.isEmpty ? "SPOTIFY" : name.uppercased()
         }
         if showingYouTubeListPane {
-            let name = ytmBridge.state.playlistTitle
-            return name.isEmpty ? "YTM LIST" : name.uppercased()
+            let name = sanitizedCompanionListTitle(ytmBridge.state.playlistTitle, fallback: "")
+            if !name.isEmpty { return name.uppercased() }
+            let album = sanitizedCompanionListTitle(companion?.album ?? "", fallback: "")
+            return album.isEmpty ? "YTM LIST" : album.uppercased()
         }
         if showingYouTubeQueue { return "YTM QUEUE" }
         if showingSpotifyQueue { return "SPOTIFY QUEUE" }
@@ -613,6 +674,8 @@ final class PlayerController {
     func loadSkin(path: String) -> Bool {
         guard let loaded = SkinPalette.load(path: path) else {
             lastError = "Could not load skin"
+            restoreDefaultSkinAfterFailure()
+            onSkinLoadFailed?(lastError ?? "Could not load skin")
             refresh()
             return false
         }
@@ -628,6 +691,22 @@ final class PlayerController {
         lastError = nil
         refresh()
         return true
+    }
+
+    func restoreDefaultSkinAfterFailure() {
+        let dark = appearance == .charcoal
+            || (appearance == .auto && NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        let path = studioSkinPath(dark: dark)
+        if let loaded = SkinPalette.load(path: path) {
+            palette = loaded
+            skinPath = path
+        } else {
+            palette = .studioFallback
+            skinPath = defaultStudioSkinPath()
+        }
+        if appearance == .custom {
+            appearance = dark ? .charcoal : .bone
+        }
     }
 
     func applyAppearance(_ mode: StudioAppearance) {
@@ -682,6 +761,13 @@ final class PlayerController {
             refresh()
             return
         }
+        if showingCompanion {
+            preferredSource = .local
+            if !snapshotLocked {
+                UserDefaults.standard.set(PreferredCompanionSource.local.rawValue, forKey: "ulm.preferredSource")
+            }
+            companionMonitor?.preferred = .local
+        }
         if append, engine.playlistLength > 0 {
             for file in files {
                 _ = engine.playlistAdd(file.path)
@@ -698,6 +784,56 @@ final class PlayerController {
         }
         selectedPlaylistIndex = max(engine.playlistCurrent, 0)
         lastError = engine.lastError.isEmpty ? nil : engine.lastError
+        refresh()
+    }
+
+    func toggleShuffle() {
+        let matrix = controlMatrix
+        guard matrix.shuffle.enabled else { return }
+        if showingCompanion {
+            if companion?.source == .spotify, spotifySession.webAPIPlaybackReady {
+                spotifySession.setShuffle(!displayShuffle)
+            } else {
+                companionMonitor?.toggleShuffle()
+            }
+            refresh()
+            return
+        }
+        engine.shuffle.toggle()
+        refresh()
+    }
+
+    func cycleRepeat() {
+        let matrix = controlMatrix
+        guard matrix.repeat.enabled else { return }
+        if showingCompanion {
+            if companion?.source == .spotify, spotifySession.webAPIPlaybackReady {
+                let next = CompanionRepeatMode.from(cycle: displayRepeatMode).cycled()
+                spotifySession.setRepeat(next)
+            } else {
+                companionMonitor?.cycleRepeat()
+            }
+            refresh()
+            return
+        }
+        _ = engine.cycleRepeat()
+        refresh()
+    }
+
+    func stopPlayback() {
+        if showingCompanion {
+            if companion?.source == .spotify, spotifySession.webAPIPlaybackReady {
+                spotifySession.pausePlayback()
+                spotifySession.seek(seconds: 0)
+                companion?.playing = false
+                companion?.positionSecs = 0
+            } else {
+                companionMonitor?.stopPlayback()
+            }
+            refresh()
+            return
+        }
+        _ = engine.stop()
         refresh()
     }
 

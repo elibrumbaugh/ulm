@@ -2,12 +2,79 @@ import AppKit
 import SwiftUI
 import UlmCore
 
-enum Snapshot {
-    static func captureAll(controller: PlayerController, to directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        controller.scale = .one
-        seedDemo(controller)
+enum SnapshotMode: String {
+    case all
+    case local
+    case companion
+}
 
+enum SnapshotSkin: String {
+    case bone
+    case charcoal
+}
+
+enum Snapshot {
+    static func mode(from args: [String]) -> SnapshotMode {
+        if let index = args.firstIndex(of: "--snapshot-mode"), args.indices.contains(index + 1) {
+            return SnapshotMode(rawValue: args[index + 1]) ?? .all
+        }
+        return .all
+    }
+
+    static func skin(from args: [String]) -> SnapshotSkin {
+        if let index = args.firstIndex(of: "--snapshot-skin"), args.indices.contains(index + 1) {
+            return SnapshotSkin(rawValue: args[index + 1]) ?? .bone
+        }
+        return .bone
+    }
+
+    static func captureAll(
+        controller: PlayerController,
+        to directory: URL,
+        mode: SnapshotMode = .all,
+        skin: SnapshotSkin = .bone
+    ) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        controller.snapshotLocked = true
+        controller.followExternal = true
+        controller.preferredSource = .auto
+        controller.companion = nil
+        controller.scale = .one
+        controller.applyAppearance(skin == .charcoal ? .charcoal : .bone)
+        seedDemo(controller)
+        _ = controller.engine.stop()
+        controller.companion = nil
+
+        if mode == .all || mode == .local {
+            try captureLocal(controller: controller, to: directory)
+        }
+        if mode == .all {
+            try captureSettings(controller: controller, to: directory)
+        }
+        if mode == .all || mode == .companion {
+            try captureCompanion(controller: controller, to: directory)
+        }
+        if mode == .all {
+            try captureKeyStates(controller: controller, to: directory)
+        }
+        if mode == .all {
+            controller.companion = nil
+            controller.preferredSource = .local
+            _ = controller.engine.play()
+            try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
+            try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
+            try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
+        }
+        controller.companion = nil
+        controller.scale = .one
+        controller.applyAppearance(.bone)
+    }
+
+    private static func captureLocal(controller: PlayerController, to directory: URL) throws {
+        controller.companion = nil
+        controller.preferredSource = .local
+        _ = controller.engine.play()
+        controller.scale = .one
         let main = MainPlayerView(controller: controller)
         try write(view: main, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("main.png"))
 
@@ -25,6 +92,9 @@ enum Snapshot {
             to: directory.appendingPathComponent("playlist.png")
         )
 
+        controller.scale = .oneHalf
+        try write(view: main, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("main-1.5x.png"))
+
         controller.scale = .two
         try write(view: main, size: NSSize(width: 550, height: 232), to: directory.appendingPathComponent("main-2x.png"))
         controller.mainShaded = true
@@ -37,26 +107,37 @@ enum Snapshot {
             to: directory.appendingPathComponent("playlist-2x.png")
         )
         controller.scale = .one
-
-        let settings = SettingsModel(player: controller)
-        let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 980)
-        try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
-
-        try writeTower(controller: controller, dark: false, to: directory.appendingPathComponent("tower-bone-2x.png"))
-        try writeTower(controller: controller, dark: true, to: directory.appendingPathComponent("tower-charcoal-2x.png"))
-        try writeHeroPair(controller: controller, to: directory.appendingPathComponent("hero-pair-2x.png"))
-        controller.applyAppearance(.bone)
-        controller.scale = .two
         _ = controller.engine.stop()
+    }
+
+    private static func captureCompanion(controller: PlayerController, to directory: URL) throws {
+        _ = controller.engine.stop()
+        controller.followExternal = true
+        controller.preferredSource = .spotify
         controller.companion = ExternalTrack(
             source: .spotify,
             title: "Nude",
             artist: "Radiohead",
+            album: "In Rainbows",
             durationSecs: 255,
             positionSecs: 72,
-            playing: true
+            playing: true,
+            shuffle: true,
+            repeatMode: .all
         )
+        controller.spotifySession.seedSnapshotList()
+        controller.companionPlaylistPane = .list
+        controller.selectedPlaylistIndex = 2
+        let main = MainPlayerView(controller: controller)
+        let eq = EqualizerView(controller: controller)
+        let playlist = PlaylistView(controller: controller)
+
+        controller.applyAppearance(.bone)
+        controller.scale = .one
+        try write(view: main, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("companion-disabled-bone-1x.png"))
+        controller.scale = .oneHalf
+        try write(view: main, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("companion-disabled-bone-1.5x.png"))
+        controller.scale = .two
         try write(
             view: main,
             size: NSSize(width: 550, height: 232),
@@ -67,6 +148,24 @@ enum Snapshot {
             size: NSSize(width: 550, height: 232),
             to: directory.appendingPathComponent("companion-eq-2x.png")
         )
+        controller.scale = .one
+        try write(
+            view: playlist,
+            size: NSSize(width: 275, height: 116),
+            to: directory.appendingPathComponent("companion-playlist-1x.png")
+        )
+        controller.scale = .oneHalf
+        try write(
+            view: playlist,
+            size: NSSize(width: 413, height: 174),
+            to: directory.appendingPathComponent("companion-playlist-1.5x.png")
+        )
+        controller.scale = .two
+        try write(
+            view: playlist,
+            size: NSSize(width: 550, height: 232),
+            to: directory.appendingPathComponent("companion-playlist-2x.png")
+        )
         controller.visMode = .vu
         try write(
             view: main,
@@ -74,8 +173,41 @@ enum Snapshot {
             to: directory.appendingPathComponent("companion-vu-2x.png")
         )
         controller.visMode = .spectrum
-        controller.companion = nil
+
+        controller.applyAppearance(.charcoal)
         controller.scale = .one
+        try write(view: main, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("companion-disabled-charcoal-1x.png"))
+        controller.scale = .oneHalf
+        try write(view: main, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("companion-disabled-charcoal-1.5x.png"))
+        controller.scale = .two
+        try write(view: main, size: NSSize(width: 550, height: 232), to: directory.appendingPathComponent("companion-disabled-charcoal-2x.png"))
+        controller.scale = .one
+        try write(view: playlist, size: NSSize(width: 275, height: 116), to: directory.appendingPathComponent("companion-playlist-charcoal-1x.png"))
+        controller.scale = .oneHalf
+        try write(view: playlist, size: NSSize(width: 413, height: 174), to: directory.appendingPathComponent("companion-playlist-charcoal-1.5x.png"))
+        controller.applyAppearance(.bone)
+        controller.companion = nil
+        controller.preferredSource = .auto
+        controller.scale = .one
+    }
+
+    private static func captureKeyStates(controller: PlayerController, to directory: URL) throws {
+        controller.companion = nil
+        controller.preferredSource = .local
+        let strip = KeyStateStripView(controller: controller)
+        try write(view: strip, size: strip.logicalSize, to: directory.appendingPathComponent("key-states.png"))
+    }
+
+    private static func captureSettings(controller: PlayerController, to directory: URL) throws {
+        controller.companion = nil
+        controller.applyAppearance(.bone)
+        SettingsModel.playerSnapshotPath = true
+        let settings = SettingsModel(player: controller)
+        let host = NSHostingView(rootView: SettingsView(model: settings))
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1480)
+        try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
+        try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings-ytm.png"))
+        SettingsModel.playerSnapshotPath = false
     }
 
     private static func seedDemo(_ controller: PlayerController) {
@@ -196,6 +328,71 @@ enum Snapshot {
             throw SnapshotError.captureFailed
         }
         try data.write(to: url)
+    }
+}
+
+/// Side-by-side enabled and disabled keys for both studio skins.
+final class KeyStateStripView: NSView {
+    unowned let controller: PlayerController
+
+    init(controller: PlayerController) {
+        self.controller = controller
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+
+    var logicalSize: NSSize { NSSize(width: 560, height: 248) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        bounds.fill()
+        drawBand(dark: false, y: 8)
+        drawBand(dark: true, y: 128)
+    }
+
+    private func drawBand(dark: Bool, y: CGFloat) {
+        controller.applyAppearance(dark ? .charcoal : .bone)
+        let chrome = MainPlayerView(controller: controller)
+        let rows: [(String, CGFloat, IntegerScale)] = [
+            (dark ? "CHARCOAL 1×" : "BONE 1×", y + 18, .one),
+            (dark ? "CHARCOAL 1.5×" : "BONE 1.5×", y + 58, .oneHalf),
+        ]
+        for (label, rowY, scale) in rows {
+            controller.scale = scale
+            let factor = CGFloat(scale.factor)
+            StudioType.draw(label, at: NSPoint(x: 12, y: rowY + 2), color: NSColor(srgbRed: 90 / 255, green: 86 / 255, blue: 80 / 255, alpha: 1), size: 9, weight: .medium)
+            controller.palette.panel.setFill()
+            NSRect(x: 118, y: rowY - 4, width: 430, height: 13 * factor + 8).fill()
+            NSGraphicsContext.current?.saveGraphicsState()
+            let transform = NSAffineTransform()
+            transform.translateX(by: 126, yBy: rowY)
+            transform.concat()
+            chrome.frame = NSRect(x: 0, y: 0, width: 275 * factor, height: 116 * factor)
+            drawPair(chrome, x: 0, enabled: true, label: "EQ")
+            drawPair(chrome, x: 36, enabled: false, label: "EQ")
+            drawPair(chrome, x: 80, enabled: true, label: "ADD")
+            drawPair(chrome, x: 116, enabled: false, label: "ADD")
+            drawPair(chrome, x: 160, enabled: true, label: "OPEN")
+            drawPair(chrome, x: 208, enabled: false, label: "OPEN")
+            NSGraphicsContext.current?.restoreGraphicsState()
+        }
+        controller.scale = .one
+    }
+
+    private func drawPair(_ chrome: MainPlayerView, x: CGFloat, enabled: Bool, label: String) {
+        chrome.drawKey(
+            enabled ? "on-\(label)" : "off-\(label)",
+            rect: NSRect(x: x, y: 0, width: 32, height: 13),
+            label: label,
+            active: false,
+            enabled: enabled
+        )
     }
 }
 

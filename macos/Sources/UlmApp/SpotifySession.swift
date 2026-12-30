@@ -15,6 +15,8 @@ final class SpotifySession {
     private(set) var currentTrackID: String?
     private(set) var currentTrackSaved = false
     private(set) var playbackContext = SpotifyPlaybackContext()
+    private(set) var shuffle = false
+    private(set) var repeatMode: CompanionRepeatMode = .off
     private(set) var contextList = SpotifyContextList()
     var onUpdate: (() -> Void)?
     private var contextCache: [String: SpotifyContextList] = [:]
@@ -66,6 +68,42 @@ final class SpotifySession {
         connected && !needsReconnect && !authFailed
     }
 
+    /// Deterministic LIST rows for `--snapshot`. Does not touch the Keychain.
+    func seedSnapshotList() {
+        connected = true
+        grantedScopes = spotifyOAuthScopes
+        statusNote = "Spotify Queue is connected."
+        shuffle = true
+        repeatMode = .all
+        playbackContext = SpotifyPlaybackContext(
+            type: "album",
+            uri: "spotify:album:inrainbows",
+            currentURI: "spotify:track:nude",
+            currentTitle: "Nude",
+            shuffle: true,
+            repeatMode: .all
+        )
+        contextList = SpotifyContextList(
+            contextURI: "spotify:album:inrainbows",
+            name: "In Rainbows",
+            items: [
+                SpotifyQueueItem(title: "15 Step", artist: "Radiohead", durationSecs: 237, uri: "spotify:track:15step"),
+                SpotifyQueueItem(title: "Bodysnatchers", artist: "Radiohead", durationSecs: 242, uri: "spotify:track:body"),
+                SpotifyQueueItem(title: "Nude", artist: "Radiohead", durationSecs: 255, uri: "spotify:track:nude"),
+                SpotifyQueueItem(title: "Weird Fishes", artist: "Radiohead", durationSecs: 318, uri: "spotify:track:weird"),
+                SpotifyQueueItem(title: "All I Need", artist: "Radiohead", durationSecs: 228, uri: "spotify:track:allineed"),
+            ],
+            total: 5,
+            currentIndex: 2
+        )
+        queue = SpotifyQueue(
+            currentlyPlaying: SpotifyQueueItem(title: "Nude", artist: "Radiohead", durationSecs: 255, uri: "spotify:track:nude"),
+            upcoming: [
+                SpotifyQueueItem(title: "Weird Fishes", artist: "Radiohead", durationSecs: 318, uri: "spotify:track:weird"),
+            ]
+        )
+    }
+
     func setClientID(_ value: String) {
         clientID = value.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.set(clientID, forKey: "ulm.spotify.clientID")
@@ -108,6 +146,8 @@ final class SpotifySession {
         currentTrackID = nil
         currentTrackSaved = false
         playbackContext = SpotifyPlaybackContext()
+        shuffle = false
+        repeatMode = .off
         contextList = SpotifyContextList()
         loadingContextList = SpotifyContextList()
         contextCache.removeAll()
@@ -499,6 +539,8 @@ final class SpotifySession {
                     return
                 }
                 self.playbackContext = parsed
+                self.shuffle = parsed.shuffle
+                self.repeatMode = parsed.repeatMode
                 if let id = spotifyTrackID(from: parsed.currentURI) {
                     self.currentTrackID = id
                 }
@@ -923,6 +965,31 @@ final class SpotifySession {
         guard connected else { return }
         let ms = Int((max(seconds, 0) * 1000).rounded())
         authorized(path: "/v1/me/player/seek?position_ms=\(ms)", method: "PUT") { _ in }
+    }
+
+    func pausePlayback() {
+        guard connected else { return }
+        authorized(path: "/v1/me/player/pause", method: "PUT") { _ in }
+    }
+
+    func setShuffle(_ enabled: Bool) {
+        guard webAPIPlaybackReady else { return }
+        shuffle = enabled
+        authorized(path: "/v1/me/player/shuffle?state=\(enabled ? "true" : "false")", method: "PUT") { [weak self] ok in
+            guard let self, ok else { return }
+            DispatchQueue.main.async { self.onUpdate?() }
+        }
+        onUpdate?()
+    }
+
+    func setRepeat(_ mode: CompanionRepeatMode) {
+        guard webAPIPlaybackReady else { return }
+        repeatMode = mode
+        authorized(path: "/v1/me/player/repeat?state=\(mode.spotifyAPIValue)", method: "PUT") { [weak self] ok in
+            guard let self, ok else { return }
+            DispatchQueue.main.async { self.onUpdate?() }
+        }
+        onUpdate?()
     }
 
     func setVolume(fraction: Double) {
