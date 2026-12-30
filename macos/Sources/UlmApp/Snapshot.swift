@@ -284,7 +284,6 @@ enum Snapshot {
 
         let icon = tintedTemplateIcon(MenuBarController.templateIcon(), color: ink)
         let iconRect = NSRect(x: rect.maxX - 318, y: rect.minY + 5, width: 18, height: 18)
-        NSGraphicsContext.current?.imageInterpolation = .none
         icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
 
         let titleColor = paused ? secondary : ink
@@ -307,7 +306,6 @@ enum Snapshot {
     private static func tintedTemplateIcon(_ image: NSImage, color: NSColor) -> NSImage {
         let tinted = NSImage(size: image.size)
         tinted.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .none
         image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1)
         color.set()
         NSRect(origin: .zero, size: image.size).fill(using: .sourceAtop)
