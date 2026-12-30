@@ -250,7 +250,7 @@
         const item = items[command.index];
         if (item) {
           const play = item.querySelector("#play-button, .ytmusic-play-button-renderer, ytmusic-play-button-renderer") || item;
-          play.click();
+          press(play);
         }
         break;
       }
@@ -297,8 +297,21 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message && message.type === "getState") {
+    if (!message || !message.type) return;
+    if (message.type === "getState") {
       sendResponse(readState());
+      return;
+    }
+    if (message.type === "command") {
+      applyCommand({
+        action: message.action,
+        position: message.position,
+        volume: message.volume,
+        index: message.index,
+      });
+      // YouTube Music updates aria and the video element after the click.
+      setTimeout(() => sendResponse(readState()), 80);
+      return true;
     }
   });
 
