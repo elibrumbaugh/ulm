@@ -116,10 +116,7 @@ final class MiniPlayerView: NSView {
     private func drawTile(chrome: MiniChrome) {
         MiniArt.draw(art, in: bounds, chrome: chrome)
         let progress = snapshotHover ? 1 : hoverProgress
-        guard progress > 0.01 else {
-            drawProgressLine(in: NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2), chrome: chrome, visible: true)
-            return
-        }
+        guard progress > 0.01 else { return }
         chrome.overlay.withAlphaComponent(chrome.overlay.alphaComponent * progress).setFill()
         bounds.fill()
         drawTransportCluster(in: bounds, chrome: chrome, playSize: tilePlaySize, alpha: progress)
