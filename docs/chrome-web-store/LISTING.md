@@ -45,8 +45,11 @@ Ulm for YouTube Music lets the Ulm player on your Mac show and control a YouTube
 
 Ulm is a compact desktop music player. This extension is the bridge between a music.youtube.com tab and Ulm on the same computer. It reads the current track from the page and talks only to Ulm at 127.0.0.1.
 
+The toolbar popup can also play, pause, skip, seek, and like on its own. Those controls still work when Ulm is not running.
+
 Features
-• Toolbar popup shows whether Ulm is running and which track is playing
+• Toolbar popup: previous, play or pause, next, like, and click-to-seek
+• Popup shows whether Ulm is following the tab, or that Ulm is not running
 • Ulm can show title, artist, album, time, and queue from the YouTube Music tab
 • Play, pause, skip, seek, volume, shuffle, repeat, and like from Ulm
 • If the extension is not installed, Ulm keeps its AppleScript fallback
@@ -77,8 +80,7 @@ in three groups. There is **no Music category**, and **Fun** is now
 | **Recommended** | Productivity → Tools | A utility that connects a desktop player to a browser tab |
 | Alternate | Lifestyle → Entertainment | Music listening sits near other media extensions |
 
-Pick **Productivity → Tools** unless the dashboard no longer offers that
-label. Then use Lifestyle → Entertainment.
+Pick **Productivity → Tools**.
 
 ### Language
 
@@ -94,14 +96,13 @@ Upload from [`assets/`](assets/):
 
 | Dashboard field | File | Size |
 | --- | --- | --- |
-| Store icon | `assets/store-icon-128.png` | 128×128, circular artwork ~112 px, transparent padding |
-| Screenshot 1 | `assets/screenshot-1-popup.png` | 1280×800 |
-| Screenshot 2 | `assets/screenshot-2-player.png` | 1280×800 |
-| Screenshot 3 | `assets/screenshot-3-setup.png` | 1280×800 |
-| Screenshot 4 | `assets/screenshot-4-privacy.png` | 1280×800 |
-| Screenshot 5 | `assets/screenshot-5-states.png` | 1280×800 |
-| Small promo tile | `assets/promo-small-440x280.png` | 440×280 |
-| Marquee (optional) | `assets/promo-marquee-1400x560.png` | 1400×560 |
+| Store icon | `assets/store-icon-128.png` | 128×128, circular artwork 96 px, transparent padding |
+| Screenshot 1 | `assets/screenshot-1-hero.png` | 1280×800. Popup playing, liked heart. “Control YouTube Music from your toolbar.” |
+| Screenshot 2 | `assets/screenshot-2-offline.png` | 1280×800. Popup with Ulm not running. “Works on its own.” |
+| Screenshot 3 | `assets/screenshot-3-player.png` | 1280×800. Full Ulm tower from `docs/renders/macos/tower-bone-2x.png`, clock 00:01 |
+| Screenshot 4 | `assets/screenshot-4-privacy.png` | 1280×800. “Talks only to Ulm on 127.0.0.1. No accounts, no analytics.” |
+| Small promo tile | `assets/promo-small-440x280.png` | 440×280. Round icon, wordmark, one-line pitch |
+| Marquee (optional) | `assets/promo-marquee-1400x560.png` | 1400×560. Same lockup |
 
 Regenerate after popup changes:
 
@@ -110,9 +111,8 @@ python3 scripts/store_assets.py
 ```
 
 The zip still contains `icons/icon-128.png` for the toolbar. The store icon
-upload is the padded file above. Current Chrome guidance: square artwork
-96×96 in 128; circular artwork about 112 px diameter (85–90% of the
-canvas). This icon is circular.
+upload is the padded file above: 128×128 with about 96 px of circular
+artwork and transparent padding.
 
 ### Homepage URL
 
@@ -155,7 +155,7 @@ permissions**. Justify each one.
 **Host permission `https://music.youtube.com/*`**
 
 ```
-The content script runs only on music.youtube.com. It reads the player bar and queue so Ulm can show the current track, and it applies play, pause, skip, seek, volume, shuffle, repeat, and like when Ulm asks. The popup uses this host access to find an open YouTube Music tab. The extension does not run on other sites.
+The content script runs only on music.youtube.com. It reads the player bar and queue so Ulm can show the current track, and it applies play, pause, skip, seek, volume, shuffle, repeat, and like when Ulm asks. The popup uses the same host access to find the YouTube Music tab and to send those transport commands, including when Ulm is not running. The extension does not run on other sites.
 ```
 
 **Host permission `http://127.0.0.1:43822/*`**

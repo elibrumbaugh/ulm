@@ -3,9 +3,8 @@
 Eli registers the developer account and submits the item. This page is the
 checklist. Listing copy is in [`LISTING.md`](LISTING.md).
 
-Do this **after** pull request #14 (round toolbar icon, and popup controls
-if they land on that branch) is on `main`, and after this store kit is on
-`main`.
+Do this **after** pull request #14 (round toolbar icon and popup controls)
+is on `main`, and after this store kit is on `main`.
 
 ## 0. Prepare the repository
 
@@ -75,10 +74,12 @@ Paste from [`LISTING.md`](LISTING.md):
 
 1. Confirm the name and summary match the manifest.
 2. Paste the detailed description.
-3. Category: **Productivity → Tools** (or Lifestyle → Entertainment).
+3. Category: **Productivity → Tools**.
 4. Language: **English**.
 5. Upload `assets/store-icon-128.png`.
-6. Upload the five screenshots in order.
+6. Upload the four screenshots in order:
+   `screenshot-1-hero.png`, `screenshot-2-offline.png`,
+   `screenshot-3-player.png`, `screenshot-4-privacy.png`.
 7. Upload `assets/promo-small-440x280.png`.
 8. Optionally upload `assets/promo-marquee-1400x560.png`.
 9. Homepage: `https://github.com/elibrumbaugh/ulm`

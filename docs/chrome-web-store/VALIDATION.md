@@ -39,10 +39,10 @@ required. `chrome.storage.session` does not need the `storage` permission.
 ### 1. Store icon padding
 
 `icons/icon-128.png` is a circular mark that fills about 124 px of the
-128 px canvas. Chrome’s store-icon guidance asks circular artwork to sit
-near 112 px diameter, with transparent padding. Upload
-`docs/chrome-web-store/assets/store-icon-128.png` as the **store icon**.
-The zip can keep the tighter toolbar icon.
+128 px canvas. The store icon upload is
+`docs/chrome-web-store/assets/store-icon-128.png`: 128×128 with about
+96 px of artwork and transparent padding. The zip keeps the tighter
+toolbar icon.
 
 ### 2. Version 0.1.1 has no git tag
 
@@ -61,18 +61,15 @@ only and that HTTPS is not available on that local port.
 ### 4. Prominent disclosure in the product UI
 
 The User Data FAQ asks for a disclosure in the product UI before handling
-user data. The current popup shows connection status and the track. It
-does not include a privacy sentence. The store listing and the privacy
-policy do. A later popup change can add one short line; this kit does not
-edit `popup.html`.
+user data. The popup footer has a quiet **Privacy** link to
+`https://elibrumbaugh.github.io/ulm/privacy/`. The store listing and the
+privacy policy carry the full statement.
 
 ### 5. Setup help link
 
-`popup.html` links **Setup help** to `README.md`. The store zip omits
-`README.md`, so that link will 404 after install from the store. Fix the
-link in a popup change (for example to the GitHub README or the privacy
-page) before or soon after the first store build. This kit does not edit
-`popup.html`.
+**Setup help** in the popup opens
+`https://github.com/elibrumbaugh/ulm/blob/main/extensions/ytm-bridge/README.md`.
+The store zip omits `README.md`, so the link has to be a hosted page.
 
 ### 6. GitHub Pages is off
 
@@ -82,14 +79,16 @@ enabled for `main` `/docs`. Enable it before submit.
 ### 7. Companion proofs in the repo show Spotify
 
 `docs/renders/macos/companion-spotify-2x.png` is a Spotify session, with
-Radiohead titles. Store screenshots do not use that file. Screenshot 2
-uses the Ulm main window (`study-no-4`) as the local app the extension
-talks to. It does not claim that window is a YouTube Music session.
+Radiohead titles. Store screenshots do not use that file. Screenshot 3
+uses the full bone tower from `docs/renders/macos/tower-bone-2x.png`
+(clock 00:01, LOCAL, `study-no-4`) as the Mac player the extension talks
+to. It does not claim that window is a YouTube Music session.
+`main-2x.png` is unused because its clock reads 00:00.
 Popup shots use the real preview track `Night Ferry` / `Ulm Ensemble`.
 
-### 8. Popup controls may still be in flight
+### 8. Popup proofs after a chrome change
 
-If playback controls land in the popup after these screenshots were
+If the popup HTML, CSS, or JS changes after these screenshots were
 committed, run `python3 scripts/store_assets.py` and replace the uploaded
 images.
 
