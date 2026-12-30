@@ -35,6 +35,7 @@ public struct LogicalRect: Equatable, Sendable {
 /// Compact window scale. Skins are authored at 1×.
 public enum IntegerScale: Double, CaseIterable, Sendable {
     case one = 1
+    case oneAndQuarter = 1.25
     case oneHalf = 1.5
     case two = 2
 
@@ -43,28 +44,71 @@ public enum IntegerScale: Double, CaseIterable, Sendable {
     public var label: String {
         switch self {
         case .one: return "1×"
+        case .oneAndQuarter: return "1.25×"
         case .oneHalf: return "1.5×"
         case .two: return "2×"
         }
     }
 
-    /// Compact launch zoom. AppKit already rasterizes 1× point sizes at the
-    /// display backing scale, so Retina must not default the window to 2×.
+    /// Compact launch zoom when the display width is unknown. AppKit already
+    /// rasterizes 1× point sizes at the display backing scale, so Retina must
+    /// not default the window to 2×.
     public static let launchDefault: IntegerScale = .one
+
+    /// First-launch scale from the main screen's visible width in points.
+    /// Under 1400 pt → 1×, 1400…2000 pt → 1.25×, over 2000 pt → 1.5×.
+    public static func defaultForVisibleWidth(_ width: Double) -> IntegerScale {
+        if width < 1400 { return .one }
+        if width <= 2000 { return .oneAndQuarter }
+        return .oneHalf
+    }
+
+    /// Resolve a stored preference, or pick and mark a first-launch default.
+    public static func resolveLaunchScale(
+        storedFactor: Double?,
+        visibleWidth: Double
+    ) -> (scale: IntegerScale, persist: Bool) {
+        if let storedFactor {
+            return (from(factor: storedFactor), false)
+        }
+        return (defaultForVisibleWidth(visibleWidth), true)
+    }
 
     public mutating func toggle() {
         switch self {
-        case .one: self = .oneHalf
+        case .one: self = .oneAndQuarter
+        case .oneAndQuarter: self = .oneHalf
         case .oneHalf: self = .two
         case .two: self = .one
         }
     }
 
     public static func from(factor: Double) -> IntegerScale {
-        if abs(factor - 1.5) < 0.01 { return .oneHalf }
-        if factor >= 1.75 { return .two }
-        return .one
+        allCases.min(by: { abs($0.factor - factor) < abs($1.factor - factor) }) ?? .one
     }
+}
+
+/// Round `value` onto the backing-pixel grid (`1 / backingScale` points).
+public func alignedToBacking(_ value: Double, backingScale: Double) -> Double {
+    let backing = max(backingScale, 1)
+    return (value * backing).rounded() / backing
+}
+
+/// Studio hairline width in points, snapped to whole backing pixels.
+public func backingHairline(studio: Bool, windowScale: Double, backingScale: Double) -> Double {
+    if !studio { return 1 }
+    let desired = max(0.5, 0.5 * windowScale)
+    if !scaleNeedsBackingSnap(windowScale) {
+        return desired
+    }
+    let backing = max(backingScale, 1)
+    let pixel = 1 / backing
+    return max(pixel, alignedToBacking(desired, backingScale: backing))
+}
+
+/// True when window zoom is not an integer and drawing must snap to backing pixels.
+public func scaleNeedsBackingSnap(_ windowScale: Double) -> Bool {
+    abs(windowScale - windowScale.rounded()) > 0.001
 }
 
 /// Snap a scaled length to a whole point so window frames stay on the pixel grid.

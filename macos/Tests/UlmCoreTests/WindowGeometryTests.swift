@@ -63,6 +63,8 @@ final class WindowGeometryTests: XCTestCase {
 
         var scale = IntegerScale.one
         scale.toggle()
+        XCTAssertEqual(scale, .oneAndQuarter)
+        scale.toggle()
         XCTAssertEqual(scale, .oneHalf)
         scale.toggle()
         XCTAssertEqual(scale, .two)
@@ -99,6 +101,57 @@ final class WindowGeometryTests: XCTestCase {
         XCTAssertEqual(launch.height, CompactMetrics.height)
         XCTAssertEqual(launch.width, 275)
         XCTAssertEqual(launch.height, 116)
+    }
+
+    func testOneAndQuarterScaleSnapsToIntegerPointsAndCycles() {
+        let main = scaledWindowSize(shaded: false, scale: .oneAndQuarter)
+        XCTAssertEqual(main.width, 344)
+        XCTAssertEqual(main.height, 145)
+        XCTAssertEqual(main.width.rounded(), main.width)
+        XCTAssertEqual(main.height.rounded(), main.height)
+
+        let shade = scaledWindowSize(shaded: true, scale: .oneAndQuarter)
+        XCTAssertEqual(shade.height, 18)
+
+        XCTAssertEqual(IntegerScale.from(factor: 1.25), .oneAndQuarter)
+        XCTAssertEqual(IntegerScale.from(factor: 1.0), .one)
+        XCTAssertEqual(IntegerScale.from(factor: 1.5), .oneHalf)
+        XCTAssertEqual(IntegerScale.from(factor: 2.0), .two)
+        XCTAssertEqual(IntegerScale.oneAndQuarter.label, "1.25×")
+    }
+
+    func testDefaultScalePickerUsesVisibleWidth() {
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(1280), .one)
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(1399), .one)
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(1400), .oneAndQuarter)
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(1680), .oneAndQuarter)
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(2000), .oneAndQuarter)
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(2001), .oneHalf)
+        XCTAssertEqual(IntegerScale.defaultForVisibleWidth(2560), .oneHalf)
+
+        let first = IntegerScale.resolveLaunchScale(storedFactor: nil, visibleWidth: 1512)
+        XCTAssertEqual(first.scale, .oneAndQuarter)
+        XCTAssertTrue(first.persist)
+
+        let stored = IntegerScale.resolveLaunchScale(storedFactor: 2.0, visibleWidth: 1280)
+        XCTAssertEqual(stored.scale, .two)
+        XCTAssertFalse(stored.persist)
+    }
+
+    func testBackingSnapAlignsFractionalScaleToPixels() {
+        XCTAssertTrue(scaleNeedsBackingSnap(1.25))
+        XCTAssertTrue(scaleNeedsBackingSnap(1.5))
+        XCTAssertFalse(scaleNeedsBackingSnap(1))
+        XCTAssertFalse(scaleNeedsBackingSnap(2))
+
+        XCTAssertEqual(alignedToBacking(0.625, backingScale: 1), 1, accuracy: 0.0001)
+        XCTAssertEqual(alignedToBacking(0.625, backingScale: 2), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(alignedToBacking(2.5, backingScale: 1), 3, accuracy: 0.0001)
+        XCTAssertEqual(alignedToBacking(2.5, backingScale: 2), 2.5, accuracy: 0.0001)
+
+        XCTAssertEqual(backingHairline(studio: true, windowScale: 1.25, backingScale: 1), 1, accuracy: 0.0001)
+        XCTAssertEqual(backingHairline(studio: true, windowScale: 1.25, backingScale: 2), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(backingHairline(studio: true, windowScale: 1, backingScale: 1), 0.5, accuracy: 0.0001)
     }
 
     func testPlaylistGrowSnapsToGrid() {

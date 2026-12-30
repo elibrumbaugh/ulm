@@ -217,13 +217,21 @@ final class JumpToTrackView: NSView, NSTextFieldDelegate {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        let backing = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
+        let snap = scaleNeedsBackingSnap(player.scale.factor)
+        PixelSnap.with(backing: backing, enabled: snap) {
+            drawJumpChrome()
+        }
+    }
+
+    private func drawJumpChrome() {
         let p = player.palette
         let scale = CGFloat(player.scale.factor)
-        p.canvas.setFill()
-        bounds.fill()
+        fill(bounds, p.canvas)
         p.frame.setStroke()
-        let border = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5))
-        border.lineWidth = 1
+        let hair = CGFloat(backingHairline(studio: true, windowScale: player.scale.factor, backingScale: Double(window?.backingScaleFactor ?? 1)))
+        let border = NSBezierPath(rect: PixelSnap.align(bounds).insetBy(dx: hair / 2, dy: hair / 2))
+        border.lineWidth = hair
         border.stroke()
         StudioType.draw(
             spotifyMode ? "SPOTIFY" : "JUMP",
@@ -242,8 +250,10 @@ final class JumpToTrackView: NSView, NSTextFieldDelegate {
                 size: 8 * scale
             )
         }
-        p.line.setFill()
-        NSRect(x: 8 * scale, y: 42 * scale, width: bounds.width - 16 * scale, height: 0.5 * scale).fill()
+        fill(
+            NSRect(x: 8 * scale, y: 42 * scale, width: bounds.width - 16 * scale, height: 0.5 * scale),
+            p.line
+        )
 
         if hits.isEmpty {
             StudioType.draw(
@@ -258,10 +268,8 @@ final class JumpToTrackView: NSView, NSTextFieldDelegate {
         for i in 0..<visible {
             let y = 48 * scale + CGFloat(i) * 18 * scale
             if i == selected {
-                p.playlistSelected.setFill()
-                NSRect(x: 8 * scale, y: y, width: bounds.width - 16 * scale, height: 16 * scale).fill()
-                p.accent.setFill()
-                NSRect(x: 8 * scale, y: y + 2 * scale, width: 2 * scale, height: 12 * scale).fill()
+                fill(NSRect(x: 8 * scale, y: y, width: bounds.width - 16 * scale, height: 16 * scale), p.playlistSelected)
+                fill(NSRect(x: 8 * scale, y: y + 2 * scale, width: 2 * scale, height: 12 * scale), p.accent)
             }
             let title = StudioType.ellipsize(
                 hits[i].displayTitle,

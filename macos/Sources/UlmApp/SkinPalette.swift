@@ -137,6 +137,48 @@ private func spriteImage(_ handle: UlmSkinHandle, _ name: String) -> NSImage? {
     return image
 }
 
+/// Snaps drawing to the backing-pixel grid while a compact view is painting
+/// at a fractional window scale.
+enum PixelSnap {
+    static var enabled = false
+    static var backing: CGFloat = 1
+
+    static func align(_ value: CGFloat) -> CGFloat {
+        guard enabled else { return value }
+        let scale = max(backing, 1)
+        return (value * scale).rounded() / scale
+    }
+
+    static func align(_ point: NSPoint) -> NSPoint {
+        NSPoint(x: align(point.x), y: align(point.y))
+    }
+
+    static func align(_ rect: NSRect) -> NSRect {
+        guard enabled else { return rect }
+        let x0 = align(rect.minX)
+        let y0 = align(rect.minY)
+        let x1 = align(rect.maxX)
+        let y1 = align(rect.maxY)
+        let pixel = 1 / max(backing, 1)
+        return NSRect(
+            x: x0,
+            y: y0,
+            width: max(rect.width > 0 ? pixel : 0, x1 - x0),
+            height: max(rect.height > 0 ? pixel : 0, y1 - y0)
+        )
+    }
+
+    static func with(backing: CGFloat, enabled: Bool, _ body: () -> Void) {
+        let previousEnabled = self.enabled
+        let previousBacking = self.backing
+        self.enabled = enabled
+        self.backing = max(backing, 1)
+        body()
+        self.enabled = previousEnabled
+        self.backing = previousBacking
+    }
+}
+
 enum StudioType {
     static func font(size: CGFloat, weight: NSFont.Weight = .medium, digits: Bool = false) -> NSFont {
         if digits {
@@ -155,7 +197,7 @@ enum StudioType {
         tracking: CGFloat = 0
     ) {
         let attrs = attributes(color: color, size: size, weight: weight, digits: digits, tracking: tracking)
-        (text as NSString).draw(at: point, withAttributes: attrs)
+        (text as NSString).draw(at: PixelSnap.align(point), withAttributes: attrs)
     }
 
     static func drawCentered(
@@ -172,7 +214,7 @@ enum StudioType {
             x: rect.midX - textSize.width / 2,
             y: rect.midY - textSize.height / 2
         )
-        (text as NSString).draw(at: point, withAttributes: attrs)
+        (text as NSString).draw(at: PixelSnap.align(point), withAttributes: attrs)
     }
 
     static func width(
@@ -203,7 +245,7 @@ enum StudioType {
         digits: Bool = false
     ) {
         let w = width(text, size: size, weight: weight, digits: digits)
-        draw(text, at: NSPoint(x: right - w, y: y), color: color, size: size, weight: weight, digits: digits)
+        draw(text, at: NSPoint(x: PixelSnap.align(right - w), y: y), color: color, size: size, weight: weight, digits: digits)
     }
 
     static func ellipsize(_ text: String, maxWidth: CGFloat, size: CGFloat, weight: NSFont.Weight = .medium) -> String {
@@ -256,25 +298,28 @@ enum PixelFont {
 
 func fill(_ rect: NSRect, _ color: NSColor) {
     color.setFill()
-    rect.fill()
+    PixelSnap.align(rect).fill()
 }
 
 func stroke(_ rect: NSRect, _ color: NSColor, width: CGFloat = 1) {
     color.setStroke()
-    let path = NSBezierPath(rect: rect.insetBy(dx: width / 2, dy: width / 2))
+    let aligned = PixelSnap.align(rect)
+    let path = NSBezierPath(rect: aligned.insetBy(dx: width / 2, dy: width / 2))
     path.lineWidth = width
     path.stroke()
 }
 
 func fillRound(_ rect: NSRect, _ color: NSColor, radius: CGFloat) {
     color.setFill()
-    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+    let aligned = PixelSnap.align(rect)
+    NSBezierPath(roundedRect: aligned, xRadius: radius, yRadius: radius).fill()
 }
 
 func strokeRound(_ rect: NSRect, _ color: NSColor, radius: CGFloat, width: CGFloat) {
     color.setStroke()
+    let aligned = PixelSnap.align(rect)
     let path = NSBezierPath(
-        roundedRect: rect.insetBy(dx: width / 2, dy: width / 2),
+        roundedRect: aligned.insetBy(dx: width / 2, dy: width / 2),
         xRadius: radius,
         yRadius: radius
     )

@@ -1,9 +1,11 @@
 import AppKit
+import UlmCore
 
 let args = CommandLine.arguments
 if let index = args.firstIndex(of: "--snapshot"), args.indices.contains(index + 1) {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
+    UlmPreferences.isolateSnapshotStore()
     let controller = PlayerController(headless: true, snapshot: true)
     let out = URL(fileURLWithPath: args[index + 1], isDirectory: true)
     let mode = Snapshot.mode(from: args)

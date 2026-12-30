@@ -6,7 +6,8 @@ The shell:
 
 - Hosts the compact main, EQ, and playlist windows at 275×116 logical pixels
 - Snaps and docks those windows, including shade mode
-- Scales 1× / 1.5× / 2×, snapping window frames to whole points
+- Scales 1× / 1.25× / 1.5× / 2×, snapping window frames to whole points and fractional drawing to the backing pixel grid
+- First launch picks 1×, 1.25×, or 1.5× from the main screen width, then persists that choice
 - Drives playback through `ulm-ffi` (`crates/ulm-ffi/include/ulm.h`)
 - Loads Ulm Studio (Bone), Ulm Studio (Charcoal), Auto appearance, or a user-supplied `.wsz` / `ulm-skin` path
 - Collapses docked window borders into a single 0.5 pt seam

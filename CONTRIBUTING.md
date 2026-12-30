@@ -4,7 +4,7 @@ Ulm is a compact local music player. The macOS AppKit shell is primary. The Wind
 
 ## Before you change chrome
 
-Read the design notes in `.cursor/skills/compact-player-design/SKILL.md` and `.cursor/skills/dieter-rams-swiftui/SKILL.md`. Compact windows are 275×116 at 1×. Skin pixels scale by integer factors only.
+Read the design notes in `.cursor/skills/compact-player-design/SKILL.md` and `.cursor/skills/dieter-rams-swiftui/SKILL.md`. Compact windows are 275×116 at 1×. The macOS shell scales to 1×, 1.25×, 1.5×, or 2×. Classic skin pixels stay nearest-neighbour; studio chrome snaps fractional scales to the backing pixel grid.
 
 Do not add commercial player trademarks, logos, mascot imagery, or bundled classic skins. Tests that need a classic skin must generate a synthetic archive.
 
