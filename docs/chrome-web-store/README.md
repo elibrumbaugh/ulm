@@ -15,7 +15,7 @@ Privacy policy for the store form, once GitHub Pages is on:
 https://elibrumbaugh.github.io/ulm/privacy/
 ```
 
-Regenerate images after the popup changes:
+Regenerate images on macOS after the popup changes:
 
 ```bash
 python3 scripts/store_assets.py

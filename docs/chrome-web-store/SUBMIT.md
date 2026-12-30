@@ -14,6 +14,7 @@ is on `main`, and after this store kit is on `main`.
 
    ```bash
    python3 scripts/store_assets.py
+   Run that on macOS so the store art uses the system font.
    ```
 
 3. Enable GitHub Pages:

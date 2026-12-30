@@ -100,20 +100,14 @@ Upload from [`assets/`](assets/):
 | Screenshot 1 | `assets/screenshot-1-hero.png` | 1280×800. Popup playing, liked heart. “Control YouTube Music from your toolbar.” |
 | Screenshot 2 | `assets/screenshot-2-offline.png` | 1280×800. Popup with Ulm not running. “Works on its own.” |
 | Screenshot 3 | `assets/screenshot-3-player.png` | 1280×800. Full Ulm tower from `docs/renders/macos/tower-bone-2x.png`, clock 00:01 |
-| Screenshot 4 | `assets/screenshot-4-privacy.png` | 1280×800. “Talks only to Ulm on 127.0.0.1. No accounts, no analytics.” |
-| Small promo tile | `assets/promo-small-440x280.png` | 440×280. Round icon, wordmark, “Play, skip, and like from your toolbar.” |
-| Marquee (optional) | `assets/promo-marquee-1400x560.png` | 1400×560. Same lockup |
+| Screenshot 4 | `assets/screenshot-4-privacy.png` | 1280×800. Popup footer with the Privacy link. “Talks only to Ulm on 127.0.0.1.” |
+| Small promo tile | `assets/promo-small-440x280.png` | 440×280. Round icon and wordmark |
+| Marquee (optional) | `assets/promo-marquee-1400x560.png` | 1400×560. Playing popup, wordmark, “Play, skip, and like from your toolbar.” |
 
-Regenerate after popup changes:
+Regenerate on macOS after popup changes, so Chrome uses the system font:
 
 ```bash
 python3 scripts/store_assets.py
-```
-
-Promo tiles only, leaving screenshots 1–4 unchanged:
-
-```bash
-python3 scripts/store_assets.py --promos-only
 ```
 
 The zip still contains `icons/icon-128.png` for the toolbar. The store icon
