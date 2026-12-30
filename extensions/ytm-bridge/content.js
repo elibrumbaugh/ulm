@@ -165,9 +165,20 @@
     }
   }
 
+  function publishState(state) {
+    try {
+      chrome.runtime.sendMessage({ type: "ytm-state", state }, () => {
+        void chrome.runtime.lastError;
+      });
+    } catch (_error) {
+      // Popup and worker may be asleep.
+    }
+  }
+
   async function postState() {
     const state = readState();
     if (!state.title) return;
+    publishState(state);
     try {
       await fetch(BRIDGE + "/state", {
         method: "POST",
@@ -190,6 +201,12 @@
       // Bridge offline.
     }
   }
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message && message.type === "getState") {
+      sendResponse(readState());
+    }
+  });
 
   setInterval(postState, 500);
   setInterval(pollCommand, 350);

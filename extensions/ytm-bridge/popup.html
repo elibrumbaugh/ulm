@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ulm for YouTube Music</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="head">
+      <img class="mark" src="icons/icon-48.png" width="24" height="24" alt="" />
+      <div class="names">
+        <div class="name">Ulm</div>
+        <div class="sub">YouTube Music</div>
+      </div>
+    </header>
+
+    <section class="status" id="status" data-state="checking">
+      <span class="dot" id="dot" aria-hidden="true"></span>
+      <div class="copy">
+        <div class="label" id="label">Checking Ulm</div>
+        <div class="hint" id="hint">Looking for the local Ulm app.</div>
+      </div>
+    </section>
+
+    <section class="track" id="track" hidden>
+      <div class="title" id="title"></div>
+      <div class="artist" id="artist"></div>
+    </section>
+
+    <footer class="foot">
+      <a href="README.md" target="_blank" rel="noreferrer">Setup help</a>
+    </footer>
+    <script src="popup.js"></script>
+  </body>
+</html>
