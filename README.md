@@ -223,6 +223,10 @@ These apply to the macOS shell. The Windows shell uses the same transport keys; 
 
 Optional global hotkeys, with no Accessibility permission: ⌃⌥Space play/pause, ⌃⌥← previous, ⌃⌥→ next, ⌃⌥U show/hide, ⌃⌥J jump.
 
+## Support
+
+Ulm is free and open source. If it earns a place on your desktop, you can [buy me a coffee](https://buymeacoffee.com/esb.ty).
+
 ## Trademark
 
 Ulm is an independent project. It is not affiliated with Winamp or Llama Group. It uses no Winamp artwork. Classic `.wsz` files load only from paths you supply.
