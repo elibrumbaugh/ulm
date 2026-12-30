@@ -22,9 +22,72 @@
       </div>
     </section>
 
-    <section class="track" id="track" hidden>
-      <div class="title" id="title"></div>
-      <div class="artist" id="artist"></div>
+    <section class="deck" id="deck" hidden>
+      <div class="track" id="track" data-idle="false">
+        <div class="title" id="title"></div>
+        <div class="artist" id="artist"></div>
+        <div class="seek">
+          <span class="clock" id="elapsed">0:00</span>
+          <div
+            class="rail"
+            id="rail"
+            role="slider"
+            tabindex="0"
+            aria-label="Seek"
+            aria-valuemin="0"
+            aria-valuemax="0"
+            aria-valuenow="0"
+          >
+            <div class="fill" id="fill"></div>
+          </div>
+          <span class="clock" id="duration">0:00</span>
+        </div>
+      </div>
+
+      <div class="keys" id="keys" role="group" aria-label="Playback">
+        <button class="key" id="prev" type="button" aria-label="Previous">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <rect x="3" y="4" width="1.25" height="8" fill="currentColor" />
+            <path d="M12.5 4.2v7.6L6.2 8z" fill="currentColor" />
+          </svg>
+        </button>
+        <button class="key play" id="play" type="button" aria-label="Play" data-playing="false">
+          <svg class="glyph-play" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path d="M5.2 3.8v8.4L12.4 8z" fill="currentColor" />
+          </svg>
+          <svg class="glyph-pause" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <rect x="4.4" y="3.8" width="2.1" height="8.4" fill="currentColor" />
+            <rect x="9.5" y="3.8" width="2.1" height="8.4" fill="currentColor" />
+          </svg>
+        </button>
+        <button class="key" id="next" type="button" aria-label="Next">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path d="M3.5 4.2v7.6L9.8 8z" fill="currentColor" />
+            <rect x="11.75" y="4" width="1.25" height="8" fill="currentColor" />
+          </svg>
+        </button>
+        <button class="key like" id="like" type="button" aria-label="Like" aria-pressed="false">
+          <svg class="glyph-heart" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path
+              class="heart-outline"
+              d="M8 13.15S2.55 9.7 2.55 6.35A2.55 2.55 0 0 1 8 4.85a2.55 2.55 0 0 1 5.45 1.5C13.45 9.7 8 13.15 8 13.15z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linejoin="round"
+            />
+            <path
+              class="heart-fill"
+              d="M8 13.15S2.55 9.7 2.55 6.35A2.55 2.55 0 0 1 8 4.85a2.55 2.55 0 0 1 5.45 1.5C13.45 9.7 8 13.15 8 13.15z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <section class="empty" id="empty" hidden>
+      <button class="key open" id="open-ytm" type="button">Open</button>
     </section>
 
     <footer class="foot">

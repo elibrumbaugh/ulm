@@ -90,13 +90,13 @@
 
   function shuffleButton() {
     return document.querySelector(
-      "ytmusic-player-bar .shuffle, ytmusic-player-bar [aria-label*='Shuffle'], ytmusic-player-bar [title*='Shuffle']"
+      "ytmusic-player-bar .shuffle, ytmusic-player-bar #right-controls [aria-label*='huffle'], ytmusic-player-bar [aria-label*='huffle'], ytmusic-player-bar [title*='huffle']"
     );
   }
 
   function repeatButton() {
     return document.querySelector(
-      "ytmusic-player-bar .repeat, ytmusic-player-bar [aria-label*='Repeat'], ytmusic-player-bar [title*='Repeat']"
+      "ytmusic-player-bar .repeat, ytmusic-player-bar #right-controls [aria-label*='epeat'], ytmusic-player-bar [aria-label*='epeat'], ytmusic-player-bar [title*='epeat']"
     );
   }
 
@@ -177,9 +177,23 @@
     };
   }
 
+  // YouTube Music wraps its controls in custom elements (yt-icon-button,
+  // yt-button-shape). Clicking the host often does nothing; the real handler
+  // is on the inner <button>. Press that, with a full pointer sequence.
+  function press(node) {
+    if (!node) return false;
+    const target = node.matches("button") ? node : node.querySelector("button") || node;
+    const opts = { bubbles: true, cancelable: true, composed: true, view: window };
+    target.dispatchEvent(new PointerEvent("pointerdown", opts));
+    target.dispatchEvent(new MouseEvent("mousedown", opts));
+    target.dispatchEvent(new PointerEvent("pointerup", opts));
+    target.dispatchEvent(new MouseEvent("mouseup", opts));
+    target.click();
+    return true;
+  }
+
   function click(selector) {
-    const node = document.querySelector(selector);
-    if (node) node.click();
+    return press(document.querySelector(selector));
   }
 
   function applyCommand(command) {
@@ -202,16 +216,12 @@
           click("#play-pause-button, .play-pause-button, ytmusic-player-bar #play-pause-button");
         }
         break;
-      case "shuffle": {
-        const node = shuffleButton();
-        if (node) node.click();
+      case "shuffle":
+        if (!press(shuffleButton())) console.warn("[Ulm] YouTube Music shuffle button not found");
         break;
-      }
-      case "repeat": {
-        const node = repeatButton();
-        if (node) node.click();
+      case "repeat":
+        if (!press(repeatButton())) console.warn("[Ulm] YouTube Music repeat button not found");
         break;
-      }
       case "next":
         click(".next-button, ytmusic-player-bar .next-button");
         break;
@@ -240,7 +250,7 @@
         const item = items[command.index];
         if (item) {
           const play = item.querySelector("#play-button, .ytmusic-play-button-renderer, ytmusic-play-button-renderer") || item;
-          play.click();
+          press(play);
         }
         break;
       }
@@ -287,8 +297,21 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message && message.type === "getState") {
+    if (!message || !message.type) return;
+    if (message.type === "getState") {
       sendResponse(readState());
+      return;
+    }
+    if (message.type === "command") {
+      applyCommand({
+        action: message.action,
+        position: message.position,
+        volume: message.volume,
+        index: message.index,
+      });
+      // YouTube Music updates aria and the video element after the click.
+      setTimeout(() => sendResponse(readState()), 80);
+      return true;
     }
   });
 
