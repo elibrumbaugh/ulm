@@ -56,8 +56,6 @@ Ulm takes its name and its measure from the Ulm School of Design: a small instru
 
 Ulm Studio is two machined zones. A full-width charcoal aperture holds time, spectrum, title, and format. A recessed bone key deck holds seek, transport, volume, and toggles. Charcoal inverts the same structure: a dark chassis, a deeper aperture, and the same vermilion Play key.
 
-![Ulm app icon at Dock sizes on light and dark backgrounds](docs/renders/macos/icon-preview.png)
-
 The app icon is a flat bone squircle, a vermilion dot in the top-right, and a 7×5 speaker grille. The 16 px cut uses a heavier, simpler grille so the mark still reads in the Dock and on Windows. Masters and the generator live in [`design/icon/`](design/icon/).
 
 macOS proofs:
