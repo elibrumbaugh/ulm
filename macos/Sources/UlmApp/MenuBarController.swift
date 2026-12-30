@@ -230,29 +230,79 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func openSettings() { onSettings?() }
     @objc private func quit() { onQuit?() }
 
-    /// Monochrome Ulm mark: a top-right dot and a small speaker grille.
+    /// Menu-bar Ulm mark: a circle outline and a 3×2 grille. Template, no colour.
+    /// Drawn as 18 px and 36 px bitmaps so the ring and dots stay crisp at 1× and 2×.
     static func templateIcon() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            NSColor.black.setStroke()
-            NSColor.black.setFill()
-            let frame = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 1.5, dy: 1.5),
-                xRadius: 3.4,
-                yRadius: 3.4
-            )
-            frame.lineWidth = 1
-            frame.stroke()
-            NSBezierPath(ovalIn: NSRect(x: 11.7, y: 11.6, width: 2.8, height: 2.8)).fill()
-            for row in 0..<3 {
-                for col in 0..<4 {
-                    let x = 3.7 + CGFloat(col) * 2.35
-                    let y = 3.8 + CGFloat(row) * 2.15
-                    NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 1.25, height: 1.25)).fill()
-                }
-            }
-            return true
-        }
+        let image = NSImage(size: NSSize(width: 18, height: 18))
+        image.addRepresentation(templateBitmap(scale: 1))
+        image.addRepresentation(templateBitmap(scale: 2))
         image.isTemplate = true
         return image
+    }
+
+    private static func templateBitmap(scale: Int) -> NSBitmapImageRep {
+        let side = 18 * scale
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: side,
+            pixelsHigh: side,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: side * 4,
+            bitsPerPixel: 32
+        )!
+        rep.size = NSSize(width: 18, height: 18)
+        guard let data = rep.bitmapData else { return rep }
+        data.initialize(repeating: 0, count: side * side * 4)
+
+        let cx = Double(side) / 2
+        let cy = Double(side) / 2
+        let outer = Double(side) / 2 - Double(scale)
+        let stroke = 1.25 * Double(scale)
+        let inner = outer - stroke
+
+        for y in 0..<side {
+            for x in 0..<side {
+                let dx = Double(x) + 0.5 - cx
+                let dy = Double(y) + 0.5 - cy
+                let radius = (dx * dx + dy * dy).squareRoot()
+                let onRing = radius <= outer && radius >= inner
+                setPixel(data, side: side, x: x, y: y, on: onRing)
+            }
+        }
+
+        // 3×2 grille, matching the small extension cut. Dots are whole pixels.
+        let dot = 2 * scale
+        let gap = 2 * scale
+        let cols = 3
+        let rows = 2
+        let grilleW = cols * dot + (cols - 1) * gap
+        let grilleH = rows * dot + (rows - 1) * gap
+        let originX = (side - grilleW) / 2
+        let originY = (side - grilleH) / 2
+        for row in 0..<rows {
+            for col in 0..<cols {
+                let x0 = originX + col * (dot + gap)
+                let y0 = originY + row * (dot + gap)
+                for y in y0..<(y0 + dot) {
+                    for x in x0..<(x0 + dot) {
+                        setPixel(data, side: side, x: x, y: y, on: true)
+                    }
+                }
+            }
+        }
+        return rep
+    }
+
+    private static func setPixel(_ data: UnsafeMutablePointer<UInt8>, side: Int, x: Int, y: Int, on: Bool) {
+        guard on, x >= 0, y >= 0, x < side, y < side else { return }
+        let offset = (y * side + x) * 4
+        data[offset] = 0
+        data[offset + 1] = 0
+        data[offset + 2] = 0
+        data[offset + 3] = 255
     }
 }
