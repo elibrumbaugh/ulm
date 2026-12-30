@@ -4,11 +4,13 @@
 
 [![CI](https://github.com/elibrumbaugh/ulm/actions/workflows/ci.yml/badge.svg)](https://github.com/elibrumbaugh/ulm/actions/workflows/ci.yml)
 
-Ulm is a compact local music player with a 275×116 main window, a 10-band equalizer, a playlist, and skins.
+**What if Braun had made Winamp?** A tiny desktop music player for your files, Spotify, and YouTube Music. Rust core, native macOS shell.
+
+A 275×116 main window, a 10-band equalizer, a playlist, and skins, stacked into one tower.
 
 ## What it is
 
-Ulm plays files on disk. The main window, equalizer, and playlist share one width so they stack into a single tower. The default look is original. Classic `.wsz` skins load only from files you already have.
+Ulm plays files on disk, and when you're listening in Spotify or YouTube Music it follows along and controls playback. The main window, equalizer, and playlist share one width so they stack into a single tower. The default look is original. Classic `.wsz` skins load only from files you already have.
 
 The name comes from the Ulm School of Design. The macOS AppKit shell is the primary app. A Windows Win32 shell exists and is experimental. Linux and mobile shells are not in this release.
 
