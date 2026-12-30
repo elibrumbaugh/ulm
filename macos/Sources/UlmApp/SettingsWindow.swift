@@ -325,6 +325,9 @@ final class SettingsModel: ObservableObject {
     }
 
     static func ytmBridgeFolderPath() -> String {
+        if playerSnapshotPath {
+            return "Ulm.app/Contents/Resources/extensions/ytm-bridge"
+        }
         let candidates = ytmBridgeFolderCandidates(
             bundleResourcePath: Bundle.main.resourceURL?.path,
             bundleParentPath: Bundle.main.bundleURL.deletingLastPathComponent().path,
@@ -335,6 +338,8 @@ final class SettingsModel: ObservableObject {
         }
         return candidates.first ?? "extensions/ytm-bridge"
     }
+
+    static var playerSnapshotPath = false
 
     func applyMenuBar(_ value: Bool) {
         player?.setMenuBar(value)

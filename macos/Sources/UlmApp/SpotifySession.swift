@@ -68,6 +68,42 @@ final class SpotifySession {
         connected && !needsReconnect && !authFailed
     }
 
+    /// Deterministic LIST rows for `--snapshot`. Does not touch the Keychain.
+    func seedSnapshotList() {
+        connected = true
+        grantedScopes = spotifyOAuthScopes
+        statusNote = "Spotify Queue is connected."
+        shuffle = true
+        repeatMode = .all
+        playbackContext = SpotifyPlaybackContext(
+            type: "album",
+            uri: "spotify:album:inrainbows",
+            currentURI: "spotify:track:nude",
+            currentTitle: "Nude",
+            shuffle: true,
+            repeatMode: .all
+        )
+        contextList = SpotifyContextList(
+            contextURI: "spotify:album:inrainbows",
+            name: "In Rainbows",
+            items: [
+                SpotifyQueueItem(title: "15 Step", artist: "Radiohead", durationSecs: 237, uri: "spotify:track:15step"),
+                SpotifyQueueItem(title: "Bodysnatchers", artist: "Radiohead", durationSecs: 242, uri: "spotify:track:body"),
+                SpotifyQueueItem(title: "Nude", artist: "Radiohead", durationSecs: 255, uri: "spotify:track:nude"),
+                SpotifyQueueItem(title: "Weird Fishes", artist: "Radiohead", durationSecs: 318, uri: "spotify:track:weird"),
+                SpotifyQueueItem(title: "All I Need", artist: "Radiohead", durationSecs: 228, uri: "spotify:track:allineed"),
+            ],
+            total: 5,
+            currentIndex: 2
+        )
+        queue = SpotifyQueue(
+            currentlyPlaying: SpotifyQueueItem(title: "Nude", artist: "Radiohead", durationSecs: 255, uri: "spotify:track:nude"),
+            upcoming: [
+                SpotifyQueueItem(title: "Weird Fishes", artist: "Radiohead", durationSecs: 318, uri: "spotify:track:weird"),
+            ]
+        )
+    }
+
     func setClientID(_ value: String) {
         clientID = value.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.set(clientID, forKey: "ulm.spotify.clientID")

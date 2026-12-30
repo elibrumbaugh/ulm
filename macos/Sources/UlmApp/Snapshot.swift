@@ -120,6 +120,9 @@ enum Snapshot {
             shuffle: true,
             repeatMode: .all
         )
+        controller.spotifySession.seedSnapshotList()
+        controller.companionPlaylistPane = .list
+        controller.selectedPlaylistIndex = 2
         let main = MainPlayerView(controller: controller)
         let eq = EqualizerView(controller: controller)
         let playlist = PlaylistView(controller: controller)
@@ -169,11 +172,13 @@ enum Snapshot {
     private static func captureSettings(controller: PlayerController, to directory: URL) throws {
         controller.companion = nil
         controller.applyAppearance(.bone)
+        SettingsModel.playerSnapshotPath = true
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
         host.frame = NSRect(x: 0, y: 0, width: 420, height: 1480)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings-ytm.png"))
+        SettingsModel.playerSnapshotPath = false
     }
 
     private static func seedDemo(_ controller: PlayerController) {
