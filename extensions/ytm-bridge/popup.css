@@ -1,0 +1,108 @@
+:root {
+  --bone: #f3f1ec;
+  --recessed: #eae7e0;
+  --ink: #141414;
+  --muted: #6f6a64;
+  --faint: #8a847c;
+  --hairline: rgba(20, 20, 20, 0.14);
+  --aperture: #141414;
+  --aperture-ink: #f3f1ec;
+  --aperture-muted: #b7b1a8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bone);
+  color: var(--ink);
+  font: 12px/1.35 Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+body {
+  width: 260px;
+  padding: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mark {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.names {
+  min-width: 0;
+}
+
+.name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.sub {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.status {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.status[data-state="connected"] {
+  color: var(--ink);
+}
+
+.track {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--aperture);
+  color: var(--aperture-ink);
+}
+
+.title {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artist {
+  margin-top: 2px;
+  color: var(--aperture-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.foot a {
+  color: var(--faint);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.foot a:hover,
+.foot a:focus-visible {
+  color: var(--ink);
+}

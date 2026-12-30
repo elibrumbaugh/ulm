@@ -48,7 +48,7 @@ Every transport action has a key. Pointer support is additive. The shortcut list
 
 When local playback is stopped and “Follow Spotify & YouTube Music when idle” is on, Ulm mirrors Now Playing from apps that are already open. It does not launch those apps. Local playback takes the readout back immediately.
 
-With your own Spotify Client ID, companion mode can show Up Next, the current playlist or album, Jump-to-Track search, and like/save. YouTube Music can use a small browser extension, with an AppleScript fallback if the extension is not installed. See [Spotify setup](#spotify-setup) and [YouTube Music bridge](#youtube-music-bridge).
+With your own Spotify Client ID, companion mode can show Up Next, the current playlist or album, Jump-to-Track search, and like/save. YouTube Music can use Ulm for YouTube Music, with an AppleScript fallback if the extension is not installed. See [Spotify setup](#spotify-setup) and [Ulm for YouTube Music](#ulm-for-youtube-music).
 
 ## Design
 
@@ -127,7 +127,7 @@ macos/scripts/build-app.sh
 open macos/dist/Ulm.app
 ```
 
-`build-app.sh` builds `ulm-ffi`, compiles the Swift package, copies the Ulm Studio skins and the YouTube Music bridge into the app bundle, and ad-hoc signs `Ulm.app` for local runs. Maintainer packaging, signing, and notarization are documented in [`macos/README.md`](macos/README.md).
+`build-app.sh` builds `ulm-ffi`, compiles the Swift package, copies the Ulm Studio skins and Ulm for YouTube Music into the app bundle, and ad-hoc signs `Ulm.app` for local runs. Maintainer packaging, signing, and notarization are documented in [`macos/README.md`](macos/README.md).
 
 Tests and proofs:
 
@@ -173,16 +173,16 @@ Companion Now Playing works from the local Spotify app without a login. Queue, s
 
 Ulm asks for playback state, playback control, library read and modify, and private and collaborative playlist read. Tokens stay in the macOS Keychain.
 
-## YouTube Music bridge
+## Ulm for YouTube Music
 
-Ulm can follow a `music.youtube.com` tab through a Manifest V3 extension. The unpacked files live in [`extensions/ytm-bridge`](extensions/ytm-bridge) and are copied into `Ulm.app/Contents/Resources/extensions/ytm-bridge`.
+Ulm can follow a `music.youtube.com` tab through a Manifest V3 extension named **Ulm for YouTube Music**. The unpacked files live in [`extensions/ytm-bridge`](extensions/ytm-bridge) and are copied into `Ulm.app/Contents/Resources/extensions/ytm-bridge`. Install notes and the privacy statement are in [`extensions/ytm-bridge/README.md`](extensions/ytm-bridge/README.md).
 
 1. Open `chrome://extensions`, `arc://extensions`, `brave://extensions`, or `edge://extensions`.
 2. Turn on Developer mode.
 3. Choose **Load unpacked** and select the `ytm-bridge` folder.
 4. Open YouTube Music. Ulm listens only on `127.0.0.1:43822`.
 
-If the extension is not installed, Ulm keeps the AppleScript fallback. Settings shows a YouTube Music Bridge status row.
+If the extension is not installed, Ulm keeps the AppleScript fallback. Settings shows a YouTube Music Bridge status row. The toolbar popup is shown in [`docs/renders/extension-popup.png`](docs/renders/extension-popup.png).
 
 ## Keyboard shortcuts
 
