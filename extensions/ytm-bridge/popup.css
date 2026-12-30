@@ -264,8 +264,13 @@ body {
   margin-left: auto;
 }
 
-.key.like[aria-pressed="true"] {
-  color: var(--ink);
+.key.like[aria-pressed="true"]:not(:disabled) {
+  color: var(--verm);
+}
+
+.key.like[aria-pressed="true"]:not(:disabled):hover,
+.key.like[aria-pressed="true"]:not(:disabled):active {
+  color: var(--verm);
 }
 
 .key.open {

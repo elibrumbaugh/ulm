@@ -31,6 +31,7 @@ charcoal now-playing well, and a bone key deck.
 - **Open YouTube Music** — hollow ring, plus an **Open** key that focuses
   an existing `music.youtube.com` tab or opens one.
 - Tab open, nothing playing — dimmed keys except Play.
+- Liked — vermilion filled heart. Unliked stays an ink outline.
 
 Space toggles play while the popup is focused. Left and Right skip.
 Click the progress line to seek. Proofs:
