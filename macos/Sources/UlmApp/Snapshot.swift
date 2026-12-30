@@ -57,6 +57,7 @@ enum Snapshot {
         }
         if mode == .all {
             try captureKeyStates(controller: controller, to: directory)
+            try captureMiniGlyphSheet(to: directory)
         }
         if mode == .all {
             try captureMini(controller: controller, to: directory)
@@ -413,6 +414,98 @@ enum Snapshot {
             throw SnapshotError.captureFailed
         }
         try data.write(to: url)
+    }
+
+    private static func captureMiniGlyphSheet(to directory: URL) throws {
+        let glyphs: [(MiniGlyphKind, String)] = [
+            (.previous, "PREV"), (.play, "PLAY"), (.pause, "PAUSE"), (.next, "NEXT"), (.expand, "EXPAND"),
+        ]
+        let scales: [CGFloat] = [1, 1.25, 1.5, 2]
+        let zoom: CGFloat = 4
+        let key = NSSize(width: 32, height: 22)
+        let cell = NSSize(width: key.width * zoom + 16, height: key.height * zoom + 28)
+        let cols = glyphs.count
+        let rows = scales.count * 2
+        let image = NSImage(size: NSSize(width: CGFloat(cols) * cell.width + 24, height: CGFloat(rows) * cell.height + 24))
+        image.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: image.size).fill()
+        for (rowScale, scale) in scales.enumerated() {
+            for skin in 0..<2 {
+                let dark = skin == 1
+                let row = rowScale * 2 + skin
+                for (col, glyph) in glyphs.enumerated() {
+                    let origin = NSPoint(
+                        x: 12 + CGFloat(col) * cell.width,
+                        y: image.size.height - 12 - CGFloat(row + 1) * cell.height
+                    )
+                    let keyRect = NSRect(
+                        x: origin.x + 8,
+                        y: origin.y + 18,
+                        width: key.width * zoom,
+                        height: key.height * zoom
+                    )
+                    let play = glyph.0 == .play || glyph.0 == .pause
+                    let bg = play
+                        ? NSColor(srgbRed: 228 / 255, green: 60 / 255, blue: 25 / 255, alpha: 1)
+                        : (dark ? NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1)
+                           : NSColor(srgbRed: 242 / 255, green: 234 / 255, blue: 227 / 255, alpha: 1))
+                    bg.setFill()
+                    NSBezierPath(roundedRect: keyRect, xRadius: 6, yRadius: 6).fill()
+                    let logical = LogicalRect(x: 0, y: 0, width: Double(key.width), height: Double(key.height))
+                    let layout = miniGlyphLayout(kind: glyph.0, key: logical, backingScale: Double(scale))
+                    let ink: NSColor = play ? .white : (dark
+                        ? NSColor(srgbRed: 243 / 255, green: 241 / 255, blue: 236 / 255, alpha: 1)
+                        : NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1))
+                    ink.setFill()
+                    ink.setStroke()
+                    for bar in layout.bars {
+                        NSRect(
+                            x: keyRect.minX + CGFloat(bar.x) * zoom,
+                            y: keyRect.maxY - CGFloat(bar.y + bar.height) * zoom,
+                            width: CGFloat(bar.width) * zoom,
+                            height: CGFloat(bar.height) * zoom
+                        ).fill()
+                    }
+                    if let triangle = layout.triangle {
+                        let path = NSBezierPath()
+                        path.move(to: NSPoint(
+                            x: keyRect.minX + CGFloat(triangle.baseX) * zoom,
+                            y: keyRect.maxY - CGFloat(triangle.midY - triangle.halfHeight) * zoom
+                        ))
+                        path.line(to: NSPoint(
+                            x: keyRect.minX + CGFloat(triangle.tipX) * zoom,
+                            y: keyRect.maxY - CGFloat(triangle.midY) * zoom
+                        ))
+                        path.line(to: NSPoint(
+                            x: keyRect.minX + CGFloat(triangle.baseX) * zoom,
+                            y: keyRect.maxY - CGFloat(triangle.midY + triangle.halfHeight) * zoom
+                        ))
+                        path.close()
+                        path.fill()
+                    }
+                    if let expand = layout.expand {
+                        let path = NSBezierPath(rect: NSRect(
+                            x: keyRect.minX + CGFloat(expand.x) * zoom,
+                            y: keyRect.maxY - CGFloat(expand.y + expand.height) * zoom,
+                            width: CGFloat(expand.width) * zoom,
+                            height: CGFloat(expand.height) * zoom
+                        ))
+                        path.lineWidth = 1.25 * zoom
+                        path.stroke()
+                    }
+                    StudioType.draw(
+                        "\(glyph.1) \(scale)× \(dark ? "C" : "B")",
+                        at: NSPoint(x: origin.x + 8, y: origin.y + 2),
+                        color: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1),
+                        size: 9,
+                        weight: .medium
+                    )
+                }
+            }
+        }
+        image.unlockFocus()
+        try writeImage(image, to: directory.appendingPathComponent("mini-keys-4x.png"))
     }
 
     private static func captureMini(controller: PlayerController, to directory: URL) throws {

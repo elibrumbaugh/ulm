@@ -786,7 +786,7 @@ final class MainPlayerView: CompactChromeView {
         let ink: NSColor
         if play {
             bg = pressedNow ? p.pressed : p.accent
-            ink = pressedNow ? p.ink : p.canvas
+            ink = pressedNow ? p.ink : .white
         } else if pressedNow {
             bg = p.pressed
             ink = p.ink
@@ -809,32 +809,35 @@ final class MainPlayerView: CompactChromeView {
         }
         ink.setFill()
         ink.setStroke()
-        let cx = rect.minX
-        let bar = studio ? S(1.25) : S(1)
-        switch kind {
-        case .prev:
-            fill(NSRect(x: cx + S(7), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
-            triangle(x: cx + S(16), cy: rect.midY, dir: -1)
-        case .play:
-            triangle(x: cx + S(9.5), cy: rect.midY, dir: 1)
-        case .pause:
-            fill(NSRect(x: cx + S(8), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
-            fill(NSRect(x: cx + S(14), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
-        case .stop:
-            fill(NSRect(x: cx + S(8.5), y: rect.minY + S(4.5), width: S(7), height: S(7)), ink)
-        case .next:
-            triangle(x: cx + S(8), cy: rect.midY, dir: 1)
-            fill(NSRect(x: cx + S(16), y: rect.minY + S(4.5), width: bar, height: S(7)), ink)
+        if kind == .stop {
+            fill(NSRect(x: rect.midX - S(3.5), y: rect.midY - S(3.5), width: S(7), height: S(7)), ink)
+            return
         }
-    }
-
-    private func triangle(x: CGFloat, cy: CGFloat, dir: CGFloat) {
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: x, y: cy - S(3.5)))
-        path.line(to: NSPoint(x: x + S(6) * dir, y: cy))
-        path.line(to: NSPoint(x: x, y: cy + S(3.5)))
-        path.close()
-        path.fill()
+        let glyph: MiniGlyphKind
+        switch kind {
+        case .prev: glyph = .previous
+        case .play: glyph = .play
+        case .pause: glyph = .pause
+        case .next: glyph = .next
+        case .stop: return
+        }
+        let backing = Double(window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        let layout = miniGlyphLayout(
+            kind: glyph,
+            key: LogicalRect(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.height)),
+            backingScale: backing
+        )
+        for bar in layout.bars {
+            fill(NSRect(x: bar.x, y: bar.y, width: bar.width, height: bar.height), ink)
+        }
+        if let triangle = layout.triangle {
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: triangle.baseX, y: triangle.midY - triangle.halfHeight))
+            path.line(to: NSPoint(x: triangle.tipX, y: triangle.midY))
+            path.line(to: NSPoint(x: triangle.baseX, y: triangle.midY + triangle.halfHeight))
+            path.close()
+            path.fill()
+        }
     }
 
     private func drawVolume(_ model: TransportModel) {

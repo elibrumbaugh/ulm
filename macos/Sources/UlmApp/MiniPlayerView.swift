@@ -554,7 +554,7 @@ final class MiniPlayerView: NSView {
             fg = chrome.muted
         } else if play {
             bg = pressed == id ? chrome.recessed : chrome.verm
-            fg = pressed == id ? chrome.ink : chrome.bone
+            fg = pressed == id ? chrome.ink : .white
         } else if pressed == id || hovered == id {
             bg = NSColor(srgbRed: 235 / 255, green: 225 / 255, blue: 217 / 255, alpha: 1)
             fg = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1)
@@ -585,7 +585,7 @@ final class MiniPlayerView: NSView {
             fg = chrome.muted
         } else if play {
             bg = pressed == id ? chrome.recessed : chrome.verm
-            fg = pressed == id ? chrome.ink : chrome.bone
+            fg = pressed == id ? chrome.ink : .white
         } else if pressed == id {
             bg = chrome.recessed
             fg = chrome.ink
@@ -623,37 +623,38 @@ final class MiniPlayerView: NSView {
     }
 
     private func drawIcon(_ kind: Icon, in rect: NSRect, color: NSColor) {
-        color.setFill()
-        let bar: CGFloat = 1.25
+        let glyph: MiniGlyphKind
         switch kind {
-        case .prev:
-            NSRect(x: rect.minX + rect.width * 0.28, y: rect.midY - 3.5, width: bar, height: 7).fill()
-            triangle(x: rect.midX + 2, cy: rect.midY, dir: -1)
-        case .play:
-            triangle(x: rect.midX - 2.5, cy: rect.midY, dir: 1)
-        case .pause:
-            NSRect(x: rect.midX - 4, y: rect.midY - 3.5, width: bar, height: 7).fill()
-            NSRect(x: rect.midX + 2.5, y: rect.midY - 3.5, width: bar, height: 7).fill()
-        case .next:
-            triangle(x: rect.midX - 2, cy: rect.midY, dir: 1)
-            NSRect(x: rect.maxX - rect.width * 0.28, y: rect.midY - 3.5, width: bar, height: 7).fill()
-        case .expand:
-            let inset = max(5, rect.width * 0.28)
-            let box = rect.insetBy(dx: inset, dy: inset)
-            let path = NSBezierPath(rect: box)
-            path.lineWidth = 1.25
-            color.setStroke()
+        case .prev: glyph = .previous
+        case .play: glyph = .play
+        case .pause: glyph = .pause
+        case .next: glyph = .next
+        case .expand: glyph = .expand
+        }
+        let backing = Double(window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        let layout = miniGlyphLayout(
+            kind: glyph,
+            key: LogicalRect(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.height)),
+            backingScale: backing
+        )
+        color.setFill()
+        color.setStroke()
+        for bar in layout.bars {
+            NSRect(x: bar.x, y: bar.y, width: bar.width, height: bar.height).fill()
+        }
+        if let triangle = layout.triangle {
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: triangle.baseX, y: triangle.midY - triangle.halfHeight))
+            path.line(to: NSPoint(x: triangle.tipX, y: triangle.midY))
+            path.line(to: NSPoint(x: triangle.baseX, y: triangle.midY + triangle.halfHeight))
+            path.close()
+            path.fill()
+        }
+        if let expand = layout.expand {
+            let path = NSBezierPath(rect: NSRect(x: expand.x, y: expand.y, width: expand.width, height: expand.height))
+            path.lineWidth = CGFloat(MiniGlyphMetrics.standard.expandStroke)
             path.stroke()
         }
-    }
-
-    private func triangle(x: CGFloat, cy: CGFloat, dir: CGFloat) {
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: x, y: cy - 3.5))
-        path.line(to: NSPoint(x: x + 6 * dir, y: cy))
-        path.line(to: NSPoint(x: x, y: cy + 3.5))
-        path.close()
-        path.fill()
     }
 
     private func drawProgressLine(in rect: NSRect, chrome: MiniChrome, visible: Bool) {
