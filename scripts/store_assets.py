@@ -335,11 +335,18 @@ def shot_stack(tmp: Path, name: str, popup: Path | None, headline: str, support:
     # already fitted to store pixels. Shrink only when the required gaps
     # would otherwise clip the product.
     css_w, css_h = im.size
+    # Popup shots are centered as a group. The tower keeps the previous top pad.
+    popup_shot = popup is not None
     max_h = 800 - 48 - 40 - 4 - 28 - 28 - 32
     if css_h > max_h:
         scale = max_h / css_h
         css_w = max(1, round(css_w * scale))
         css_h = max_h
+    stage_place = (
+        "justify-content: center; padding-bottom: 8px;"
+        if popup_shot
+        else "padding-top: 48px;"
+    )
     css = f"""
 .stage {{
   width: 1280px;
@@ -347,7 +354,7 @@ def shot_stack(tmp: Path, name: str, popup: Path | None, headline: str, support:
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 48px;
+  {stage_place}
   box-sizing: border-box;
 }}
 h1 {{
