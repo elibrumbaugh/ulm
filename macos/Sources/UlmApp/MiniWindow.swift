@@ -31,7 +31,12 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         panel.hasShadow = true
         panel.animationBehavior = .none
         panel.acceptsMouseMovedEvents = true
-        panel.contentView = chrome
+        let host = MiniGlass.makeHost(
+            chrome: chrome,
+            size: player.mini.size,
+            dark: player.settingsUsesDarkChrome
+        )
+        panel.contentView = host
         chrome.applyCornerMask()
         super.init(window: panel)
         panel.delegate = self
@@ -125,6 +130,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     private func commitMiniFrame(_ target: NSRect, front: Bool) {
         guard let window else { return }
         window.setFrame(target, display: true)
+        window.contentView?.frame = NSRect(origin: .zero, size: target.size)
         chrome.frame = NSRect(origin: .zero, size: target.size)
         chrome.applyCornerMask()
         chrome.endLayoutTransition()

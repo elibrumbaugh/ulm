@@ -470,7 +470,13 @@ enum Snapshot {
             view.demoArtist = cover?.artist
             view.snapshotHover = hover
             view.hoverProgress = hover ? 1 : 0
-            let raw = try Snapshot.image(of: view, size: NSSize(width: dim.width, height: dim.height))
+            view.frame = NSRect(x: 0, y: 0, width: dim.width, height: dim.height)
+            let host = MiniGlass.makeHost(
+                chrome: view,
+                size: size,
+                dark: controller.settingsUsesDarkChrome
+            )
+            let raw = try Snapshot.image(of: host, size: NSSize(width: dim.width, height: dim.height))
             return framedMini(raw, size: size)
         }
 
@@ -568,9 +574,40 @@ enum Snapshot {
             try writeImage(image, to: directory.appendingPathComponent("mini-strip-\(size.rawValue).png"))
         }
 
+        let bright = MiniDemoArt.cover(at: 4)
+        for (name, darkWall) in [("light", false), ("dark", true)] {
+            let deck = try miniImage(layout: .deck, size: .medium, cover: deckCover, hover: false)
+            let strip = try miniImage(layout: .strip, size: .medium, cover: stripCover, hover: false)
+            let canvas = NSImage(size: NSSize(width: 560, height: 460))
+            canvas.lockFocus()
+            drawProofWallpaper(dark: darkWall, in: NSRect(x: 0, y: 0, width: 560, height: 460))
+            deck.draw(at: NSPoint(x: 36, y: 36), from: .zero, operation: .sourceOver, fraction: 1)
+            strip.draw(at: NSPoint(x: 36, y: 460 - strip.size.height - 28), from: .zero, operation: .sourceOver, fraction: 1)
+            canvas.unlockFocus()
+            try writeImage(canvas, to: directory.appendingPathComponent("mini-glass-\(name).png"))
+        }
+        let hover = try miniImage(layout: .tile, size: .medium, cover: bright, hover: true)
+        let tileCanvas = NSImage(size: NSSize(width: hover.size.width + 48, height: hover.size.height + 48))
+        tileCanvas.lockFocus()
+        drawProofWallpaper(dark: false, in: NSRect(origin: .zero, size: tileCanvas.size))
+        hover.draw(at: NSPoint(x: 24, y: 24), from: .zero, operation: .sourceOver, fraction: 1)
+        tileCanvas.unlockFocus()
+        try writeImage(tileCanvas, to: directory.appendingPathComponent("mini-tile-hover-bright.png"))
+
         controller.mini = .default
         controller.applyAppearance(.bone)
         _ = controller.engine.stop()
+    }
+
+    private static func drawProofWallpaper(dark: Bool, in rect: NSRect) {
+        if dark {
+            NSColor(srgbRed: 28 / 255, green: 32 / 255, blue: 40 / 255, alpha: 1).setFill()
+        } else {
+            NSColor(srgbRed: 214 / 255, green: 222 / 255, blue: 232 / 255, alpha: 1).setFill()
+        }
+        rect.fill()
+        (dark ? NSColor(srgbRed: 70 / 255, green: 90 / 255, blue: 120 / 255, alpha: 1) : NSColor.white).withAlphaComponent(0.35).setFill()
+        NSBezierPath(ovalIn: NSRect(x: rect.width * 0.45, y: rect.height * 0.2, width: 180, height: 180)).fill()
     }
 
     private static func framedMini(_ image: NSImage, size: MiniSize) -> NSImage {

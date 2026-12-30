@@ -78,6 +78,14 @@ final class MiniPlayerView: NSView {
     override var isOpaque: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if hit !== self, hit?.isDescendant(of: self) == true {
+            return self
+        }
+        return hit
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
@@ -223,8 +231,6 @@ final class MiniPlayerView: NSView {
         let chrome = MiniChrome.resolve(controller: controller)
         NSGraphicsContext.current?.saveGraphicsState()
         NSGraphicsContext.current?.cgContext.setAlpha(contentOpacity)
-        chrome.bone.setFill()
-        bounds.fill()
         switch controller.mini.layout {
         case .tile:
             drawTile(chrome: chrome)
@@ -233,15 +239,6 @@ final class MiniPlayerView: NSView {
         case .strip:
             drawStrip(chrome: chrome)
         }
-        let radius = CGFloat(miniCornerRadius(size: controller.mini.size))
-        chrome.rim.withAlphaComponent(chrome.dark ? 0.35 : 0.45).setStroke()
-        let border = NSBezierPath(
-            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-            xRadius: radius,
-            yRadius: radius
-        )
-        border.lineWidth = 1
-        border.stroke()
         NSGraphicsContext.current?.restoreGraphicsState()
         if let morphCover, morphCoverOpacity > 0.01 {
             morphCover.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: morphCoverOpacity, respectFlipped: true, hints: nil)
@@ -296,18 +293,151 @@ final class MiniPlayerView: NSView {
         }
         MiniArt.draw(art, in: bounds, chrome: chrome, fraction: trackFade)
         let progress = snapshotHover ? 1 : hoverProgress
+        syncTileGlass(visible: progress > 0.01, chrome: chrome)
+        syncTileHoverChrome(progress: progress, chrome: chrome)
         guard progress > 0.01 else { return }
-        NSGraphicsContext.current?.saveGraphicsState()
-        let shift = NSAffineTransform()
-        shift.translateX(by: 0, yBy: hoverSettle)
-        shift.concat()
-        drawTransportCluster(chrome: chrome, alpha: progress)
-        NSGraphicsContext.current?.restoreGraphicsState()
         drawProgressLine(
             in: NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2),
             chrome: chrome,
             visible: true
         )
+    }
+
+    private var tileHoverChrome: MiniTileHoverChrome?
+
+    private func syncTileHoverChrome(progress: CGFloat, chrome: MiniChrome) {
+        if tileHoverChrome == nil {
+            let overlay = MiniTileHoverChrome(owner: self)
+            addSubview(overlay)
+            tileHoverChrome = overlay
+        }
+        tileHoverChrome?.frame = bounds
+        tileHoverChrome?.progress = progress
+        tileHoverChrome?.settle = hoverSettle
+        tileHoverChrome?.chrome = chrome
+        tileHoverChrome?.isHidden = progress <= 0.01
+        tileHoverChrome?.needsDisplay = true
+        if let tileGlass, let tileHoverChrome {
+            addSubview(tileGlass, positioned: .below, relativeTo: tileHoverChrome)
+            addSubview(tileHoverChrome, positioned: .above, relativeTo: tileGlass)
+        }
+    }
+
+    fileprivate func drawTileHoverContents(chrome: MiniChrome) {
+        let hover = miniTileHoverLayout(size: controller.mini.size)
+        drawTileMarquee(
+            shownTitle,
+            in: nsRect(hover.title),
+            size: CGFloat(miniTitlePointSize(size: controller.mini.size)),
+            weight: .semibold
+        )
+        let artist = StudioType.ellipsize(
+            shownArtist,
+            maxWidth: CGFloat(hover.artist.width),
+            size: CGFloat(miniSecondaryPointSize(size: controller.mini.size))
+        )
+        StudioType.draw(
+            artist,
+            at: NSPoint(x: CGFloat(hover.artist.x), y: CGFloat(hover.artist.y)),
+            color: NSColor.white.withAlphaComponent(0.92),
+            size: CGFloat(miniSecondaryPointSize(size: controller.mini.size))
+        )
+        drawTransportCluster(chrome: chrome, alpha: 1)
+    }
+
+    private var tileGlass: NSView?
+    private var marqueeOffset: CGFloat = 0
+    private var marqueeStarted = Date.distantPast
+    private var marqueeTimer: Timer?
+
+    private func syncTileGlass(visible: Bool, chrome: MiniChrome) {
+        let layout = miniTileHoverLayout(size: controller.mini.size)
+        let frame = nsRect(layout.bar)
+        if tileGlass == nil {
+            let radius = max(CGFloat(miniCornerRadius(size: controller.mini.size)) - 2, 4)
+            let bar = MiniGlass.makeBar(frame: frame, radius: radius, dark: chrome.dark)
+            bar.identifier = NSUserInterfaceItemIdentifier("tile-glass")
+            addSubview(bar, positioned: .below, relativeTo: nil)
+            tileGlass = bar
+        }
+        tileGlass?.frame = frame
+        tileGlass?.isHidden = !visible
+        tileGlass?.alphaValue = snapshotHover ? 1 : hoverProgress
+        if visible {
+            startMarqueeIfNeeded(width: CGFloat(layout.title.width))
+        } else {
+            marqueeTimer?.invalidate()
+            marqueeTimer = nil
+            marqueeOffset = 0
+        }
+        // Keep the glass under the drawn title and keys.
+        if let tileGlass {
+            addSubview(tileGlass, positioned: .below, relativeTo: nil)
+        }
+    }
+
+    private func drawTileMarquee(_ text: String, in rect: NSRect, size: CGFloat, weight: NSFont.Weight) {
+        let reduce = MotionTokens.reduceMotion
+        let full = StudioType.width(text, size: size, weight: weight)
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSBezierPath(rect: rect).addClip()
+        if reduce || full <= rect.width {
+            let shown = full <= rect.width ? text : StudioType.ellipsize(text, maxWidth: rect.width, size: size, weight: weight)
+            StudioType.draw(shown, at: rect.origin, color: .white, size: size, weight: weight)
+        } else {
+            let gap: CGFloat = 24
+            let x = rect.minX - marqueeOffset
+            StudioType.draw(text, at: NSPoint(x: x, y: rect.minY), color: .white, size: size, weight: weight)
+            StudioType.draw(text, at: NSPoint(x: x + full + gap, y: rect.minY), color: .white, size: size, weight: weight)
+            fadeMarqueeEdge(rect)
+        }
+        NSGraphicsContext.current?.restoreGraphicsState()
+    }
+
+    private func fadeMarqueeEdge(_ rect: NSRect) {
+        let fade: CGFloat = 10
+        for i in 0..<Int(fade) {
+            let t = CGFloat(i) / fade
+            NSColor.black.withAlphaComponent(0.0).setFill()
+            _ = t
+        }
+        let gradient = NSGradient(colors: [
+            NSColor.black.withAlphaComponent(0),
+            NSColor.black.withAlphaComponent(0.55),
+        ])
+        gradient?.draw(
+            in: NSRect(x: rect.maxX - fade, y: rect.minY, width: fade, height: rect.height),
+            angle: 0
+        )
+    }
+
+    private func startMarqueeIfNeeded(width: CGFloat) {
+        let titleSize = CGFloat(miniTitlePointSize(size: controller.mini.size))
+        let full = StudioType.width(shownTitle, size: titleSize, weight: .semibold)
+        guard !MotionTokens.reduceMotion, full > width else {
+            marqueeOffset = 0
+            return
+        }
+        if marqueeTimer != nil { return }
+        marqueeStarted = Date()
+        marqueeTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let elapsed = Date().timeIntervalSince(self.marqueeStarted)
+            if elapsed < 1.2 {
+                self.marqueeOffset = 0
+            } else {
+                let travel = full + 24
+                let moving = elapsed - 1.2
+                let cycle = Double(travel / 30) + 0.8
+                let t = moving.truncatingRemainder(dividingBy: cycle)
+                if t > cycle - 0.8 {
+                    self.marqueeOffset = travel
+                } else {
+                    self.marqueeOffset = CGFloat(t) * 30
+                }
+            }
+            self.needsDisplay = true
+        }
     }
 
     private func drawDeck(chrome: MiniChrome) {
@@ -316,24 +446,22 @@ final class MiniPlayerView: NSView {
         chrome.rim.setFill()
         NSRect(x: 0, y: artSide, width: bounds.width, height: 1).fill()
         let layout = miniDeckLayout(size: controller.mini.size)
-        chrome.recessed.setFill()
-        nsRect(layout.strip).fill()
         let titleSize = CGFloat(miniTitlePointSize(size: controller.mini.size))
         let secondary = CGFloat(miniSecondaryPointSize(size: controller.mini.size))
         if let titleRect = layout.title {
             let title = StudioType.ellipsize(shownTitle, maxWidth: CGFloat(titleRect.width), size: titleSize, weight: .semibold)
-            StudioType.draw(title, at: NSPoint(x: CGFloat(titleRect.x), y: CGFloat(titleRect.y)), color: chrome.ink, size: titleSize, weight: .semibold)
+            StudioType.draw(title, at: NSPoint(x: CGFloat(titleRect.x), y: CGFloat(titleRect.y)), color: .labelColor, size: titleSize, weight: .semibold)
         }
         if let artistRect = layout.artist {
             let artist = StudioType.ellipsize(shownArtist, maxWidth: CGFloat(artistRect.width), size: secondary)
-            StudioType.draw(artist, at: NSPoint(x: CGFloat(artistRect.x), y: CGFloat(artistRect.y)), color: chrome.muted, size: secondary)
+            StudioType.draw(artist, at: NSPoint(x: CGFloat(artistRect.x), y: CGFloat(artistRect.y)), color: .secondaryLabelColor, size: secondary)
         }
         if let timeRect = layout.time {
             StudioType.drawRight(
                 shownTime,
                 right: CGFloat(timeRect.maxX),
                 y: CGFloat(timeRect.y),
-                color: chrome.muted,
+                color: .secondaryLabelColor,
                 size: secondary,
                 digits: true
             )
@@ -350,21 +478,18 @@ final class MiniPlayerView: NSView {
         MiniArt.draw(art, in: NSRect(x: 0, y: 0, width: artSide, height: artSide), chrome: chrome)
         chrome.rim.setFill()
         NSRect(x: artSide, y: 0, width: 1, height: bounds.height).fill()
-        let body = NSRect(x: artSide + 1, y: 0, width: bounds.width - artSide - 1, height: bounds.height)
-        chrome.bone.setFill()
-        body.fill()
         let layout = miniStripLayout(size: controller.mini.size)
         let titleSize = CGFloat(miniTitlePointSize(size: controller.mini.size))
         let secondary = CGFloat(miniSecondaryPointSize(size: controller.mini.size))
         let title = StudioType.ellipsize(shownTitle, maxWidth: CGFloat(layout.textWidth), size: titleSize, weight: .semibold)
-        StudioType.draw(title, at: NSPoint(x: CGFloat(layout.textX), y: CGFloat(layout.titleY)), color: chrome.ink, size: titleSize, weight: .semibold)
+        StudioType.draw(title, at: NSPoint(x: CGFloat(layout.textX), y: CGFloat(layout.titleY)), color: .labelColor, size: titleSize, weight: .semibold)
         let artist = StudioType.ellipsize(shownArtist, maxWidth: CGFloat(layout.textWidth), size: secondary)
-        StudioType.draw(artist, at: NSPoint(x: CGFloat(layout.textX), y: CGFloat(layout.artistY)), color: chrome.muted, size: secondary)
+        StudioType.draw(artist, at: NSPoint(x: CGFloat(layout.textX), y: CGFloat(layout.artistY)), color: .secondaryLabelColor, size: secondary)
         StudioType.drawRight(
             shownTime,
             right: CGFloat(layout.time.maxX),
             y: CGFloat(layout.artistY),
-            color: chrome.muted,
+            color: .secondaryLabelColor,
             size: secondary,
             digits: true
         )
@@ -666,5 +791,36 @@ final class MiniPlayerView: NSView {
             _ = controller.engine.seek(seconds: duration * Double(t))
             controller.refresh()
         }
+    }
+}
+
+/// Draws Tile hover title, artist, and keys above the glass bar.
+final class MiniTileHoverChrome: NSView {
+    weak var owner: MiniPlayerView?
+    var progress: CGFloat = 0
+    var settle: CGFloat = 0
+    var chrome: MiniChrome?
+
+    init(owner: MiniPlayerView) {
+        self.owner = owner
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard progress > 0.01, let owner, let chrome else { return }
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSGraphicsContext.current?.cgContext.setAlpha(progress)
+        let shift = NSAffineTransform()
+        shift.translateX(by: 0, yBy: settle)
+        shift.concat()
+        owner.drawTileHoverContents(chrome: chrome)
+        NSGraphicsContext.current?.restoreGraphicsState()
     }
 }

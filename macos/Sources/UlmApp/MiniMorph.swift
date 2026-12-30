@@ -113,8 +113,9 @@ final class MiniMorph {
             self.place(shapeAt: end, radius: radius)
             let done = self.completion
             self.completion = nil
-            self.tearDown()
+            // Reveal the live glass window before the snapshot overlay goes away.
             done?()
+            self.tearDown()
         }
 
         if reduceMotion {

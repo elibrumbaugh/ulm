@@ -76,7 +76,7 @@ final class MiniPlayerTests: XCTestCase {
     }
 
     func testWindowSizesMatchTheThreeLayouts() {
-        XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).width, 112)
+        XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).width, 128)
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .medium).width, 168)
         XCTAssertEqual(miniWindowSize(layout: .tile, size: .large).width, 248)
         XCTAssertEqual(miniWindowSize(layout: .deck, size: .small).height, 207)
@@ -89,6 +89,7 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertGreaterThan(miniWindowSize(layout: .strip, size: .large).height, miniWindowSize(layout: .strip, size: .medium).height)
         XCTAssertEqual(miniArtRect(layout: .strip, size: .large).width, 80)
         XCTAssertEqual(miniArtPixelSide(layout: .tile, size: .medium, backingScale: 2), 336)
+        XCTAssertEqual(miniWindowSize(layout: .tile, size: .small).height, 128)
         XCTAssertEqual(miniTitlePointSize(size: .small), 11)
         XCTAssertEqual(miniTitlePointSize(size: .medium), 13)
         XCTAssertEqual(miniSecondaryPointSize(size: .small), 10)

@@ -50,7 +50,8 @@ enum MiniArt {
     static func draw(_ image: NSImage?, in rect: NSRect, chrome: MiniChrome, fraction: CGFloat = 1) {
         if let image {
             NSGraphicsContext.current?.imageInterpolation = .high
-            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: fraction, respectFlipped: true, hints: nil)
+            NSGraphicsContext.current?.shouldAntialias = true
+            image.draw(in: rect, from: .zero, operation: .copy, fraction: fraction, respectFlipped: true, hints: nil)
             return
         }
         drawPlaceholder(in: rect, chrome: chrome)

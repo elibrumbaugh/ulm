@@ -115,7 +115,7 @@ public func miniSecondaryPointSize(size: MiniSize) -> Double {
 /// Logical Mini window size in points at 1×. Independent of tower scale.
 public func miniWindowSize(layout: MiniLayout, size: MiniSize) -> (width: Double, height: Double) {
     switch (layout, size) {
-    case (.tile, .small): return (112, 112)
+    case (.tile, .small): return (128, 128)
     case (.tile, .medium): return (168, 168)
     case (.tile, .large): return (248, 248)
     case (.deck, .small): return (128, 207)
@@ -500,24 +500,55 @@ public func miniClickRole(
     }
 }
 
+/// Tile hover bar along the bottom. Title and artist sit above the keys.
+public struct MiniTileHoverLayout: Equatable, Sendable {
+    public var bar: LogicalRect
+    public var title: LogicalRect
+    public var artist: LogicalRect
+    public var previous: LogicalRect
+    public var play: LogicalRect
+    public var next: LogicalRect
+    public var expand: LogicalRect
+}
+
+public func miniTileHoverLayout(size: MiniSize) -> MiniTileHoverLayout {
+    let window = miniWindowSize(layout: .tile, size: size)
+    let keys = miniKeyMetrics(size: size)
+    let pad: Double = 8
+    let inset: Double = 4
+    let titleH = miniTitlePointSize(size: size) + 3
+    let artistH = miniSecondaryPointSize(size: size) + 3
+    let barH = pad + titleH + 2 + artistH + 6 + keys.hit + pad
+    let bar = LogicalRect(x: inset, y: window.height - inset - barH, width: window.width - inset * 2, height: barH)
+    let title = LogicalRect(x: bar.x + pad, y: bar.y + pad, width: bar.width - pad * 2, height: titleH)
+    let artist = LogicalRect(x: bar.x + pad, y: title.maxY + 2, width: bar.width - pad * 2, height: artistH)
+    let play = keys.hit
+    let side = keys.width
+    let total = side * 3 + play + keys.gap * 3
+    let x = bar.x + (bar.width - total) / 2
+    let y = artist.maxY + 6
+    return MiniTileHoverLayout(
+        bar: bar,
+        title: title,
+        artist: artist,
+        previous: LogicalRect(x: x, y: y + (play - side) / 2, width: side, height: side),
+        play: LogicalRect(x: x + side + keys.gap, y: y, width: play, height: play),
+        next: LogicalRect(x: x + side + keys.gap + play + keys.gap, y: y + (play - side) / 2, width: side, height: side),
+        expand: LogicalRect(
+            x: x + side + keys.gap + play + keys.gap + side + keys.gap,
+            y: y + (play - keys.height) / 2,
+            width: keys.width,
+            height: keys.height
+        )
+    )
+}
+
 /// Tile hover controls, including expand, in flipped coordinates.
 public func miniTileControlRects(size: MiniSize) -> (
     previous: LogicalRect, play: LogicalRect, next: LogicalRect, expand: LogicalRect
 ) {
-    let window = miniWindowSize(layout: .tile, size: size)
-    let keys = miniKeyMetrics(size: size)
-    let play = keys.hit
-    let side = keys.width
-    let gap = keys.gap
-    let total = side * 3 + play + gap * 3
-    let x = (window.width - total) / 2
-    let y = window.height - 10 - play
-    return (
-        LogicalRect(x: x, y: y + (play - side) / 2, width: side, height: side),
-        LogicalRect(x: x + side + gap, y: y, width: play, height: play),
-        LogicalRect(x: x + side + gap + play + gap, y: y + (play - side) / 2, width: side, height: side),
-        LogicalRect(x: x + side + gap + play + gap + side + gap, y: y + (play - keys.height) / 2, width: keys.width, height: keys.height)
-    )
+    let layout = miniTileHoverLayout(size: size)
+    return (layout.previous, layout.play, layout.next, layout.expand)
 }
 
 /// A stationary click must leave the Mini frame unchanged and on screen.
