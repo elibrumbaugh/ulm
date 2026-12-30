@@ -48,11 +48,13 @@ enum Snapshot {
         if mode == .all || mode == .local {
             try captureLocal(controller: controller, to: directory)
         }
+        if mode == .all {
+            try captureSettings(controller: controller, to: directory)
+        }
         if mode == .all || mode == .companion {
             try captureCompanion(controller: controller, to: directory)
         }
         if mode == .all {
-            try captureSettings(controller: controller, to: directory)
             controller.companion = nil
             controller.preferredSource = .local
             _ = controller.engine.play()
