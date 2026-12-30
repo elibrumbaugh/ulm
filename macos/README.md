@@ -32,8 +32,13 @@ signs `Ulm.app` for local runs.
 
 ```bash
 cargo build -p ulm-ffi
+macos/scripts/stage-ffi.sh debug
 swift test --package-path macos
 ```
+
+The Swift shell links `macos/.build-ffi/libulm_ffi.a`. `stage-ffi.sh` copies
+that archive out of Cargo's target directory so the app does not load
+`libulm_ffi.dylib` from an absolute build path.
 
 Snapshots of the AppKit views:
 

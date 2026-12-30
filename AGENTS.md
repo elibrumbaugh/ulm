@@ -39,7 +39,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p ulm-cli -- play track.flac --headless --preset Rock
 cargo run -p ulm-cli -- render --skin skins/ulm-studio --out docs/renders
-cargo build -p ulm-ffi && swift test --package-path macos
+cargo build -p ulm-ffi && macos/scripts/stage-ffi.sh debug && swift test --package-path macos
 macos/scripts/build-app.sh
 cargo build -p ulm-windows --target x86_64-pc-windows-gnu
 ```

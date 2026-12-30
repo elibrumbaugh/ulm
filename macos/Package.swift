@@ -1,22 +1,29 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// Absolute path to the staged static archive. Linking by path keeps ld from
+// picking libulm_ffi.dylib out of Cargo's target directory.
+let macosPackageDir: String = {
+    let file = #filePath
+    guard let slash = file.lastIndex(of: "/") else { return "." }
+    return String(file[..<slash])
+}()
+let ulmFfiArchive = macosPackageDir + "/.build-ffi/libulm_ffi.a"
+
 let ulmLink: [LinkerSetting] = [
     .unsafeFlags([
-        "-L../target/debug",
-        "-L../target/release",
-        "-Ltarget/debug",
-        "-Ltarget/release",
-        "-L../target/aarch64-apple-darwin/debug",
-        "-L../target/aarch64-apple-darwin/release",
+        "-Xlinker", ulmFfiArchive,
     ]),
-    .linkedLibrary("ulm_ffi"),
     .linkedLibrary("c++"),
+    .linkedLibrary("iconv"),
+    .linkedLibrary("objc"),
     .linkedFramework("CoreAudio"),
     .linkedFramework("AudioToolbox"),
     .linkedFramework("AudioUnit"),
     .linkedFramework("CoreFoundation"),
+    .linkedFramework("Foundation"),
     .linkedFramework("Security"),
+    .linkedFramework("SystemConfiguration"),
     .linkedFramework("AppKit"),
     .linkedFramework("SwiftUI"),
     .linkedFramework("UniformTypeIdentifiers"),

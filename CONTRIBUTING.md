@@ -19,7 +19,7 @@ cargo test --workspace
 macOS shell:
 
 ```bash
-cargo build -p ulm-ffi && swift test --package-path macos
+cargo build -p ulm-ffi && macos/scripts/stage-ffi.sh debug && swift test --package-path macos
 macos/scripts/build-app.sh
 ```
 

@@ -29,6 +29,7 @@ else
   cargo build -p ulm-ffi --release
   SWIFT_CONFIG="release"
 fi
+"$MACOS/scripts/stage-ffi.sh" "$CONFIG"
 
 swift build -c "$SWIFT_CONFIG" --package-path "$MACOS"
 BIN_DIR="$(swift build -c "$SWIFT_CONFIG" --package-path "$MACOS" --show-bin-path)"
@@ -57,5 +58,7 @@ chmod +x "$APP/Contents/MacOS/Ulm"
 # Apple silicon refuses unsigned binaries, and a sealed bundle keeps Info.plist
 # and resources bound for local macOS 26 launches and file-panel services.
 codesign --force --deep --sign - "$APP"
+
+"$MACOS/scripts/check-macos-link.sh" "$APP/Contents/MacOS/Ulm" warn
 
 echo "Built $APP"
