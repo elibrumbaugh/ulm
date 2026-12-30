@@ -8,6 +8,8 @@
 
 A 275×116 main window, a 10-band equalizer, a playlist, and skins, stacked into one tower.
 
+<a href="https://buymeacoffee.com/esb.ty"><img src="docs/badges/coffee.svg" height="44" alt="Support Ulm: buy me a coffee"></a>
+
 ## What it is
 
 Ulm plays files on disk, and when you're listening in Spotify or YouTube Music it follows along and controls playback. The main window, equalizer, and playlist share one width so they stack into a single tower. The default look is original. Classic `.wsz` skins load only from files you already have.
@@ -222,10 +224,6 @@ These apply to the macOS shell. The Windows shell uses the same transport keys; 
 | ⌘C ⌘V ⌘X ⌘A | Copy, paste, cut, select all in text fields |
 
 Optional global hotkeys, with no Accessibility permission: ⌃⌥Space play/pause, ⌃⌥← previous, ⌃⌥→ next, ⌃⌥U show/hide, ⌃⌥J jump.
-
-## Support
-
-Ulm is free and open source. If it earns a place on your desktop, you can [buy me a coffee](https://buymeacoffee.com/esb.ty).
 
 ## Trademark
 
