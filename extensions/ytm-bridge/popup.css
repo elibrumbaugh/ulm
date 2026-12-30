@@ -1,7 +1,7 @@
 :root {
   --bone: #ebe1d9;
   --ink: #383431;
-  --muted: #6f6a64;
+  --muted: #5f574f;
   --hairline: #cfc6bc;
   --well: #141414;
   --well-ink: #ebe1d9;
@@ -26,6 +26,9 @@ body {
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-synthesis: none;
 }
 
 body {

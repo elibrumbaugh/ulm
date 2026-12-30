@@ -108,7 +108,7 @@ def chrome_screenshot(url: str, dest: Path, width: int, height: int) -> Image.Im
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         dest.unlink()
-    with tempfile.TemporaryDirectory(prefix="ulm-store-chrome-") as profile:
+    with tempfile.TemporaryDirectory(prefix="ulm-store-chrome-", ignore_cleanup_errors=True) as profile:
         cmd = [
             chrome_bin(),
             "--headless=new",
@@ -134,7 +134,7 @@ def chrome_screenshot(url: str, dest: Path, width: int, height: int) -> Image.Im
 
 
 def chrome_dump(url: str) -> str:
-    with tempfile.TemporaryDirectory(prefix="ulm-store-chrome-") as profile:
+    with tempfile.TemporaryDirectory(prefix="ulm-store-chrome-", ignore_cleanup_errors=True) as profile:
         cmd = [
             chrome_bin(),
             "--headless=new",
@@ -146,10 +146,32 @@ def chrome_dump(url: str) -> str:
             "--dump-dom",
             url,
         ]
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=20)
+        proc = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=60)
     if proc.returncode != 0 or not proc.stdout.strip():
         raise SystemExit("Chrome did not dump the font probe")
     return proc.stdout
+
+
+def resolved_system_font() -> str:
+    """Name the macOS system face Chrome uses for system-ui."""
+    proc = subprocess.run(
+        [
+            "osascript",
+            "-l",
+            "JavaScript",
+            "-e",
+            'ObjC.import("AppKit"); var f=$.NSFont.systemFontOfSize(16);'
+            ' f.displayName.js + " (" + f.fontName.js + ", " + f.familyName.js + ")"',
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    name = proc.stdout.strip()
+    if proc.returncode != 0 or not name:
+        raise SystemExit("could not read the macOS system font name")
+    return name
 
 
 def report_font(tmp: Path) -> dict[str, object]:
@@ -164,7 +186,7 @@ body {{ margin: 0; font-family: {POPUP_SANS}; font-weight: 600; }}
 <script>
 const sample = document.body;
 const style = getComputedStyle(sample);
-document.body.textContent = JSON.stringify({{
+document.body.textContent = "ULMFONT" + JSON.stringify({{
   family: style.fontFamily,
   weight: style.fontWeight,
   smoothing: style.webkitFontSmoothing || "",
@@ -179,15 +201,19 @@ document.body.textContent = JSON.stringify({{
         encoding="utf-8",
     )
     dom = chrome_dump(html.resolve().as_uri())
-    start = dom.find("{")
-    end = dom.rfind("}")
+    marker = dom.find("ULMFONT")
+    if marker < 0:
+        raise SystemExit(f"font probe returned no JSON: {dom[:200]}")
+    start = dom.find("{", marker)
+    end = dom.find("}", start)
     if start < 0 or end < 0:
         raise SystemExit(f"font probe returned no JSON: {dom[:200]}")
     info = json.loads(dom[start : end + 1])
+    info["resolved"] = resolved_system_font()
     if not info.get("regular") or not info.get("medium") or not info.get("semibold"):
         raise SystemExit(f"required system weights are missing: {info}")
     print(
-        "font: {family}  weights 400/500/600 real  smoothing={smoothing}  synthesis={synthesis}".format(
+        "font: {resolved}  stack={family}  weights 400/500/600 real  smoothing={smoothing}  synthesis={synthesis}".format(
             **info
         )
     )
@@ -308,7 +334,7 @@ def shot_stack(tmp: Path, name: str, popup: Path | None, headline: str, support:
     # already fitted to store pixels. Shrink only when the required gaps
     # would otherwise clip the product.
     css_w, css_h = im.size
-    max_h = 800 - 48 - 40 - 12 - 28 - 32 - 32
+    max_h = 800 - 48 - 40 - 8 - 28 - 28 - 32
     if css_h > max_h:
         scale = max_h / css_h
         css_w = max(1, round(css_w * scale))
@@ -335,7 +361,7 @@ h1 {{
   text-wrap: balance;
 }}
 p {{
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   color: #5f574f;
   font-size: 18px;
   font-weight: 400;
@@ -347,7 +373,7 @@ img {{
   display: block;
   width: {css_w}px;
   height: {css_h}px;
-  margin-top: 32px;
+  margin-top: 28px;
 }}
 """
     body = f'<div class="stage"><h1>{headline}</h1><p>{support}</p><img src="{art_path.resolve().as_uri()}" alt=""></div>'
@@ -399,7 +425,7 @@ h1 {{
   text-align: left;
 }}
 p {{
-  margin: 16px 0 0;
+  margin: 4px 0 0;
   color: #5f574f;
   font-size: 22px;
   font-weight: 400;
@@ -415,7 +441,7 @@ p {{
     tile = render_page(tmp, "marquee", css, body, 1400, 560)
     print(
         f"  marquee: popup {css_w}x{css_h} (1.1x), word 40px, tag 22px, "
-        "popup gap 40px, text gap 16px"
+        "popup gap 40px, text gap 4px"
     )
     return tile
 
