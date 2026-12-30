@@ -2,13 +2,15 @@
 """Generate Chrome Web Store images for Ulm for YouTube Music.
 
 Renders the real popup in headless Chrome at 2x, then composites those
-shots with the macOS tower proof. Re-run after the popup HTML/CSS/JS
-changes.
+shots with the macOS tower proof. Promo tiles are a Chrome lockup on Bone,
+rendered at 2x and downsampled. Re-run after the popup HTML/CSS/JS changes.
 
     python3 scripts/store_assets.py
+    python3 scripts/store_assets.py --promos-only
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import os
 import shutil
@@ -36,6 +38,11 @@ INTER = "/usr/share/fonts/truetype/macos/Inter-Regular.ttf"
 INTER_MED = "/usr/share/fonts/truetype/macos/Inter-Medium.ttf"
 INTER_SEM = "/usr/share/fonts/truetype/macos/Inter-SemiBold.ttf"
 
+# Same stack as extensions/ytm-bridge/popup.css.
+POPUP_SANS = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+PROMO_WORD = "Ulm for YouTube Music"
+PROMO_TAG = "Play, skip, and like from your toolbar."
+
 # tower-bone-2x.png is a 2x snapshot on a near-white field with 96 px pad.
 TOWER_CROP = (192, 192, 1292, 1584)
 
@@ -61,6 +68,65 @@ def chrome_bin() -> str:
         if path:
             return path
     raise SystemExit("Chrome or Chromium is required to render the popup")
+
+
+def chrome_screenshot(url: str, dest: Path, width: int, height: int) -> Image.Image:
+    """Capture a page at 2x. Headless Chrome writes the PNG, then often hangs."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        dest.unlink()
+    with tempfile.TemporaryDirectory(prefix="ulm-store-chrome-") as profile:
+        cmd = [
+            "timeout",
+            "20",
+            chrome_bin(),
+            "--headless=new",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            "--hide-scrollbars",
+            "--no-first-run",
+            "--no-default-browser-check",
+            f"--user-data-dir={profile}",
+            "--force-device-scale-factor=2",
+            f"--window-size={width},{height}",
+            "--default-background-color=EBE1D9FF",
+            "--virtual-time-budget=1500",
+            f"--screenshot={dest}",
+            url,
+        ]
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            last_size = -1
+            stable = 0
+            for _ in range(80):
+                if dest.is_file() and dest.stat().st_size > 0:
+                    size = dest.stat().st_size
+                    if size == last_size:
+                        stable += 1
+                        if stable >= 2:
+                            break
+                    else:
+                        stable = 0
+                        last_size = size
+                if proc.poll() is not None and dest.is_file() and dest.stat().st_size > 0:
+                    break
+                time.sleep(0.1)
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    if not dest.is_file() or dest.stat().st_size == 0:
+        raise SystemExit(f"Chrome did not write {dest}")
+    im = Image.open(dest).convert("RGB")
+    if im.size != (width * 2, height * 2):
+        raise SystemExit(f"Chrome wrote {im.size}, expected {(width * 2, height * 2)}")
+    return im
 
 
 def render_popup(preview: str, dest: Path) -> Image.Image:
@@ -282,43 +348,263 @@ def shot_privacy() -> Image.Image:
     return canvas
 
 
-def promo_lockup(width: int, height: int, icon: int, title: int, pitch: int, gap: int) -> Image.Image:
-    """Compose at 2x, then the caller downsamples to the store size."""
-    im = Image.new("RGB", (width, height), BONE)
-    draw = ImageDraw.Draw(im)
-    mark = promo_mark(icon)
-    title_font = font(title, "semibold")
-    pitch_font = font(pitch, "medium")
-    word = "Ulm for YouTube Music"
-    line = "Toolbar controls for YouTube Music"
-    word_w = draw.textlength(word, font=title_font)
-    line_w = draw.textlength(line, font=pitch_font)
-    text_w = max(word_w, line_w)
-    block_w = mark.width + gap + text_w
-    x = int((width - block_w) / 2)
-    y_mark = (height - mark.height) // 2
-    paste(im, mark, (x, y_mark))
-    text_x = x + mark.width + gap
-    title_box = title_font.getbbox(word)
-    pitch_box = pitch_font.getbbox(line)
-    title_h = title_box[3] - title_box[1]
-    pitch_h = pitch_box[3] - pitch_box[1]
-    text_h = title_h + 10 + pitch_h
-    text_y = (height - text_h) // 2 - title_box[1]
-    draw.text((text_x, text_y), word, fill=INK, font=title_font)
-    draw.text((text_x, text_y + title_h + 10), line, fill=MUTED, font=pitch_font)
-    return im
+def _not_bone(c: tuple[int, int, int], thr: int = 18) -> bool:
+    return sum(abs(c[i] - BONE[i]) for i in range(3)) > thr
 
 
-def promo_small() -> Image.Image:
-    # 2x canvas, then downsample to 440x280.
-    raw = promo_lockup(880, 560, 168, 36, 20, 28)
-    return downsample(raw, (440, 280))
+def _dark(c: tuple[int, int, int]) -> bool:
+    return c[0] < 100 and c[1] < 100 and c[2] < 100
 
 
-def promo_marquee() -> Image.Image:
-    raw = promo_lockup(2800, 1120, 360, 72, 36, 56)
-    return downsample(raw, (1400, 560))
+def _muted(c: tuple[int, int, int]) -> bool:
+    return 70 < c[0] < 170 and abs(c[0] - c[1]) < 24 and _not_bone(c, 36)
+
+
+def _bbox(
+    im: Image.Image,
+    pred,
+    box: tuple[int, int, int, int] | None = None,
+) -> tuple[int, int, int, int]:
+    px = im.load()
+    x0, y0, x1, y1 = box if box else (0, 0, im.width, im.height)
+    xs: list[int] = []
+    ys: list[int] = []
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if pred(px[x, y]):
+                xs.append(x)
+                ys.append(y)
+    if not xs:
+        raise SystemExit("promo probe found no ink")
+    return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+
+def _half(box: tuple[int, int, int, int]) -> tuple[float, float, float, float]:
+    return (box[0] / 2, box[1] / 2, box[2] / 2, box[3] / 2)
+
+
+def _promo_page(body: str, width: int, height: int) -> str:
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{{margin:0;width:{width}px;height:{height}px;background:#ebe1d9;overflow:hidden}}
+.s{{position:absolute;font-family:{POPUP_SANS};letter-spacing:0;white-space:nowrap;margin:0;padding:0}}
+img{{position:absolute;display:block}}
+</style></head><body>
+{body}
+</body></html>
+"""
+
+
+def _write_html(path: Path, body: str, width: int, height: int) -> None:
+    path.write_text(_promo_page(body, width, height), encoding="utf-8")
+
+
+def _measure_run(
+    tmp: Path,
+    name: str,
+    text: str,
+    size: int,
+    weight: int,
+    color: str,
+    pred,
+) -> dict[str, float]:
+    origin = 40
+    html = tmp / f"{name}.html"
+    _write_html(
+        html,
+        (
+            f'<div class="s" style="left:{origin}px;top:{origin}px;font-size:{size}px;'
+            f'line-height:{size + 8}px;font-weight:{weight};color:{color}">{text}</div>'
+        ),
+        1200,
+        160,
+    )
+    shot = chrome_screenshot(html.resolve().as_uri(), tmp / f"{name}.png", 1200, 160)
+    x0, y0, x1, y1 = _half(_bbox(shot, pred))
+    return {
+        "cap": y0 - origin,
+        "bottom": y1 - origin,
+        "left": x0 - origin,
+        "width": x1 - x0,
+        "height": y1 - y0,
+    }
+
+
+def _measure_icon(tmp: Path, disc_name: str, icon: int) -> dict[str, float]:
+    origin = 20
+    html = tmp / f"icon-{icon}.html"
+    _write_html(
+        html,
+        (
+            f'<img src="{disc_name}" style="left:{origin}px;top:{origin}px;'
+            f'width:{icon}px;height:{icon}px">'
+        ),
+        icon + 40,
+        icon + 40,
+    )
+    shot = chrome_screenshot(
+        html.resolve().as_uri(), tmp / f"icon-{icon}.png", icon + 40, icon + 40
+    )
+    disc = _half(_bbox(shot, _not_bone))
+    grille = _half(_bbox(shot, _dark))
+    return {
+        "disc_l": disc[0] - origin,
+        "disc_t": disc[1] - origin,
+        "disc_r": disc[2] - origin,
+        "disc_b": disc[3] - origin,
+        "grille_top": grille[1] - origin,
+        "grille_bot": grille[3] - origin,
+    }
+
+
+def promo_tile(
+    tmp: Path,
+    width: int,
+    height: int,
+    icon: int,
+    word_size: int,
+    tag_size: int,
+    gap_icon: int,
+    gap_text: int,
+) -> Image.Image:
+    """Chrome lockup at 2x, then Lanczos down to the store size.
+
+    Gaps are 8 px grid values. The wordmark cap and tagline baseline are
+    centered on the grille so they sit on the top and bottom rows.
+    """
+    disc = load_disc()
+    disc.resize((icon * 2, icon * 2), Image.Resampling.LANCZOS).save(tmp / f"disc-{icon}.png")
+    word = _measure_run(tmp, f"word-{word_size}", PROMO_WORD, word_size, 600, "#383431", _dark)
+    tag = _measure_run(tmp, f"tag-{tag_size}", PROMO_TAG, tag_size, 400, "#6f6a64", _muted)
+    tag_base = _measure_run(
+        tmp, f"tagbase-{tag_size}", "toolbar", tag_size, 400, "#6f6a64", _muted
+    )
+    mark = _measure_icon(tmp, f"disc-{icon}.png", icon)
+
+    disc_w = mark["disc_r"] - mark["disc_l"]
+    disc_h = mark["disc_b"] - mark["disc_t"]
+    icon_top = (height - disc_h) / 2 - mark["disc_t"]
+    grille_top = icon_top + mark["grille_top"]
+    grille_bot = icon_top + mark["grille_bot"]
+    grille_span = grille_bot - grille_top
+
+    word_span = word["bottom"] - word["cap"]
+    tag_span = tag_base["bottom"] - tag["cap"]
+    text_span = word_span + gap_text + tag_span
+    cap = grille_top + (grille_span - text_span) / 2
+    word_top = cap - word["cap"]
+    tag_top = cap + word_span + gap_text - tag["cap"]
+
+    text_w = max(word["width"], tag["width"])
+    group_w = disc_w + gap_icon + text_w
+    group_left = (width - group_w) / 2
+    icon_left = group_left - mark["disc_l"]
+    ink_left = group_left + disc_w + gap_icon
+    word_left = ink_left - word["left"]
+    tag_left = ink_left - tag["left"]
+
+    html = tmp / f"promo-{width}x{height}.html"
+    _write_html(
+        html,
+        (
+            f'<img src="disc-{icon}.png" style="left:{icon_left:.3f}px;top:{icon_top:.3f}px;'
+            f'width:{icon}px;height:{icon}px">'
+            f'<div class="s" style="left:{word_left:.3f}px;top:{word_top:.3f}px;'
+            f'font-size:{word_size}px;line-height:{word_size + 8}px;font-weight:600;'
+            f'color:#383431">{PROMO_WORD}</div>'
+            f'<div class="s" style="left:{tag_left:.3f}px;top:{tag_top:.3f}px;'
+            f'font-size:{tag_size}px;line-height:{tag_size + 8}px;font-weight:400;'
+            f'color:#6f6a64">{PROMO_TAG}</div>'
+        ),
+        width,
+        height,
+    )
+    raw = chrome_screenshot(
+        html.resolve().as_uri(), tmp / f"promo-{width}x{height}-2x.png", width, height
+    )
+    tile = downsample(raw, (width, height))
+    _check_promo(tile, gap_icon, gap_text, width)
+    print(
+        f"  {width}x{height}: icon {icon}px, word {word_size}px, tag {tag_size}px, "
+        f"icon gap {gap_icon}px, text gap {gap_text}px, group {group_w:.1f}px "
+        f"({group_w / width:.1%})"
+    )
+    return tile
+
+
+def _check_promo(im: Image.Image, gap_icon: int, gap_text: int, width: int) -> None:
+    px = im.load()
+    xs: list[int] = []
+    ys: list[int] = []
+    verm: list[tuple[int, int]] = []
+    for y in range(im.height):
+        for x in range(im.width):
+            c = px[x, y]
+            if _not_bone(c):
+                xs.append(x)
+                ys.append(y)
+            if c[0] > 180 and c[1] < 110 and c[2] < 90:
+                verm.append((x, y))
+    if not xs or not verm:
+        raise SystemExit("promo tile is missing the lockup or the vermilion dot")
+    left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
+    if abs((left + right) / 2 - im.width / 2) > 1.5 or abs((top + bottom) / 2 - im.height / 2) > 1.5:
+        raise SystemExit(
+            f"promo group is off-center: {(left + right) / 2}, {(top + bottom) / 2}"
+        )
+    span = right - left + 1
+    ratio = span / width
+    if width == 1400 and not 0.55 <= ratio <= 0.65:
+        raise SystemExit(f"marquee group width {ratio:.1%} is outside 55-65%")
+    if width == 440 and not 0.80 <= ratio <= 0.85:
+        raise SystemExit(f"small group width {ratio:.1%} is outside 80-85%")
+
+    # Icon occupies the left run; text starts after the first empty columns.
+    cols = [any(_not_bone(px[x, y]) for y in range(im.height)) for x in range(im.width)]
+    icon_right = left
+    x = left
+    while x <= right and cols[x]:
+        icon_right = x
+        x += 1
+    text_left = x
+    while text_left <= right and not cols[text_left]:
+        text_left += 1
+    measured_icon_gap = text_left - icon_right - 1
+    if abs(measured_icon_gap - gap_icon) > 2:
+        raise SystemExit(f"icon gap {measured_icon_gap}px, expected {gap_icon}px")
+
+    def row_darkest(y: int) -> int:
+        return min(px[x, y][0] for x in range(text_left, right + 1))
+
+    def row_muted(y: int) -> int:
+        return sum(1 for x in range(text_left, right + 1) if _muted(px[x, y]))
+
+    word_rows = [y for y in range(im.height) if row_darkest(y) < 80]
+    if not word_rows:
+        raise SystemExit("promo tile is missing the wordmark")
+    word_bottom = max(word_rows)
+    # The row under a descender is anti-aliased ink, not the tagline.
+    tag_rows = [
+        y
+        for y in range(word_bottom + 2, im.height)
+        if row_muted(y) >= 8 and row_darkest(y) < 170
+    ]
+    if not tag_rows:
+        raise SystemExit("promo tile is missing the tagline")
+    measured_text_gap = min(tag_rows) - word_bottom - 1
+    if measured_text_gap < gap_text - 1:
+        raise SystemExit(f"text gap {measured_text_gap}px, expected {gap_text}px")
+    if min(vx for vx, _ in verm) < left or max(vx for vx, _ in verm) > icon_right:
+        raise SystemExit("vermilion appears outside the mark")
+
+
+def promo_small(tmp: Path) -> Image.Image:
+    # Horizontal lockup. 22/13 stays legible, so the mark stays beside the type.
+    return promo_tile(tmp, 440, 280, 96, 22, 13, 24, 8)
+
+
+def promo_marquee(tmp: Path) -> Image.Image:
+    return promo_tile(tmp, 1400, 560, 320, 48, 28, 48, 64)
 
 
 def save(im: Image.Image, name: str) -> None:
@@ -327,7 +613,26 @@ def save(im: Image.Image, name: str) -> None:
     print(f"wrote {dest.relative_to(ROOT)}  {im.size[0]}x{im.size[1]}")
 
 
+def write_promos() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ulm-store-promos-") as tmp:
+        tmp_path = Path(tmp)
+        save(promo_small(tmp_path), "promo-small-440x280.png")
+        save(promo_marquee(tmp_path), "promo-marquee-1400x560.png")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--promos-only",
+        action="store_true",
+        help="rewrite only the two promo tiles; leave screenshots untouched",
+    )
+    args = parser.parse_args()
+    if args.promos_only:
+        write_promos()
+        return
+
     OUT.mkdir(parents=True, exist_ok=True)
     PRIVACY_ICON.parent.mkdir(parents=True, exist_ok=True)
 
@@ -346,8 +651,7 @@ def main() -> None:
     save(shot_offline(offline), "screenshot-2-offline.png")
     save(shot_player(), "screenshot-3-player.png")
     save(shot_privacy(), "screenshot-4-privacy.png")
-    save(promo_small(), "promo-small-440x280.png")
-    save(promo_marquee(), "promo-marquee-1400x560.png")
+    write_promos()
 
     for name in STALE:
         path = OUT / name
