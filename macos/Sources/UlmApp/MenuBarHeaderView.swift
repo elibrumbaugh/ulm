@@ -118,6 +118,7 @@ final class MenuBarHeaderView: NSView {
 /// One header line. Scrolls only when the text overflows and Reduce Motion is off.
 final class MenuBarMarqueeLine: NSView {
     private let label = NSTextField(labelWithString: "")
+    private let fadeOverlay = MenuBarFadeOverlay()
     private let font: NSFont
     private let color: NSColor
     private var fullText = ""
@@ -139,13 +140,17 @@ final class MenuBarMarqueeLine: NSView {
         self.color = color
         super.init(frame: .zero)
         wantsLayer = true
+        clipsToBounds = true
         label.font = font
         label.textColor = color
         label.drawsBackground = false
         label.isBezeled = false
         label.isEditable = false
         label.lineBreakMode = .byClipping
+        label.isHidden = true
         addSubview(label)
+        fadeOverlay.isHidden = true
+        addSubview(fadeOverlay)
     }
 
     required init?(coder: NSCoder) {
@@ -209,6 +214,37 @@ final class MenuBarMarqueeLine: NSView {
             label.frame = bounds
         }
         updateFadeMask()
+        fadeOverlay.frame = bounds
+        fadeOverlay.fadeLeft = offset > 0.5 && overflowing
+        fadeOverlay.fadeRight = overflowing && offset < textWidth - bounds.width - 0.5
+        fadeOverlay.isHidden = !overflowing
+        fadeOverlay.needsDisplay = true
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = (reduceMotion || !overflowing) ? .byTruncatingTail : .byClipping
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color,
+            .paragraphStyle: paragraph,
+        ]
+        let drawRect: NSRect
+        if overflowing {
+            drawRect = NSRect(x: -offset, y: 0, width: max(textWidth, bounds.width), height: bounds.height)
+        } else {
+            drawRect = bounds
+        }
+        (fullText as NSString).draw(in: drawRect, withAttributes: attrs)
+    }
+
+    private var overflowing: Bool {
+        menuBarShouldMarquee(
+            reduceMotion: reduceMotion,
+            textWidth: Double(textWidth),
+            availableWidth: Double(bounds.width)
+        )
     }
 
     private var textWidth: CGFloat {
@@ -272,19 +308,22 @@ final class MenuBarMarqueeLine: NSView {
             layer.mask = nil
             return
         }
+        let fade = min(CGFloat(menuBarMarqueeFadePoints) / bounds.width, 0.22)
+        let fadeLeft = offset > 0.5
+        let fadeRight = offset < textWidth - bounds.width - 0.5
         let mask = CAGradientLayer()
         mask.frame = bounds
         mask.startPoint = CGPoint(x: 0, y: 0.5)
         mask.endPoint = CGPoint(x: 1, y: 0.5)
-        let fade = min(12 / bounds.width, 0.18)
-        if offset <= 0.5 {
+        if fadeLeft && fadeRight {
             mask.colors = [
+                NSColor.clear.cgColor,
                 NSColor.black.cgColor,
                 NSColor.black.cgColor,
                 NSColor.clear.cgColor,
             ]
-            mask.locations = [0, NSNumber(value: 1 - fade), 1]
-        } else if offset >= textWidth - bounds.width - 0.5 {
+            mask.locations = [0, NSNumber(value: fade), NSNumber(value: 1 - fade), 1]
+        } else if fadeLeft {
             mask.colors = [
                 NSColor.clear.cgColor,
                 NSColor.black.cgColor,
@@ -293,13 +332,58 @@ final class MenuBarMarqueeLine: NSView {
             mask.locations = [0, NSNumber(value: fade), 1]
         } else {
             mask.colors = [
-                NSColor.clear.cgColor,
                 NSColor.black.cgColor,
                 NSColor.black.cgColor,
                 NSColor.clear.cgColor,
             ]
-            mask.locations = [0, NSNumber(value: fade), NSNumber(value: 1 - fade), 1]
+            mask.locations = [0, NSNumber(value: 1 - fade), 1]
         }
         layer.mask = mask
+    }
+}
+
+/// Draws a soft destination-out fade on the clipped edge of a marquee line.
+final class MenuBarFadeOverlay: NSView {
+    var fadeLeft = false
+    var fadeRight = false
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let fade = min(CGFloat(menuBarMarqueeFadePoints), bounds.width / 3)
+        ctx.saveGState()
+        ctx.setBlendMode(.destinationOut)
+        if fadeLeft {
+            drawFade(in: NSRect(x: 0, y: 0, width: fade, height: bounds.height), fromOpaqueAtStart: true)
+        }
+        if fadeRight {
+            drawFade(
+                in: NSRect(x: bounds.width - fade, y: 0, width: fade, height: bounds.height),
+                fromOpaqueAtStart: false
+            )
+        }
+        ctx.restoreGState()
+    }
+
+    private func drawFade(in rect: NSRect, fromOpaqueAtStart: Bool) {
+        let colors = fromOpaqueAtStart
+            ? [NSColor.black.cgColor, NSColor.clear.cgColor]
+            : [NSColor.clear.cgColor, NSColor.black.cgColor]
+        guard let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: colors as CFArray,
+            locations: [0, 1]
+        ) else { return }
+        let start = CGPoint(x: rect.minX, y: rect.midY)
+        let end = CGPoint(x: rect.maxX, y: rect.midY)
+        NSGraphicsContext.current?.cgContext.drawLinearGradient(
+            gradient,
+            start: start,
+            end: end,
+            options: []
+        )
     }
 }

@@ -362,15 +362,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     private static func symbolImage(_ name: String, tint: NSColor?) -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
-        guard var image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config) else { return nil }
+        let sizeConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+        let config: NSImage.SymbolConfiguration
         if let tint {
-            image = image.tinted(tint)
-            image.isTemplate = false
+            config = sizeConfig.applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
         } else {
-            image.isTemplate = true
+            config = sizeConfig
         }
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return nil }
+        image.isTemplate = tint == nil
         image.size = NSSize(width: 16, height: 16)
         return image
     }
@@ -407,18 +408,5 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         image.isTemplate = true
         return image
-    }
-}
-
-private extension NSImage {
-    func tinted(_ color: NSColor) -> NSImage {
-        let copy = NSImage(size: size)
-        copy.lockFocus()
-        color.set()
-        let rect = NSRect(origin: .zero, size: size)
-        draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
-        rect.fill(using: .sourceAtop)
-        copy.unlockFocus()
-        return copy
     }
 }

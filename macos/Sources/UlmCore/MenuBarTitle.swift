@@ -129,7 +129,8 @@ public func menuBarMenuWidth(contentWidth: Double) -> Double {
 }
 
 /// Marquee timing for an overflowing header line.
-public let menuBarMarqueeDelaySeconds: Double = 1.2
+public let menuBarMarqueeDelaySeconds: Double = 1.5
+public let menuBarMarqueeFadePoints: Double = 14
 public let menuBarMarqueePointsPerSecond: Double = 30
 public let menuBarMarqueeEndPauseSeconds: Double = 1.0
 

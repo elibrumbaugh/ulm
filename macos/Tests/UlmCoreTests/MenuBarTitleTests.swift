@@ -171,7 +171,8 @@ final class MenuBarTitleTests: XCTestCase {
         XCTAssertFalse(menuBarShouldMarquee(reduceMotion: true, textWidth: 400, availableWidth: 200))
         XCTAssertFalse(menuBarShouldMarquee(reduceMotion: false, textWidth: 180, availableWidth: 200))
         XCTAssertTrue(menuBarShouldMarquee(reduceMotion: false, textWidth: 400, availableWidth: 200))
-        XCTAssertEqual(menuBarMarqueeDelaySeconds, 1.2)
+        XCTAssertEqual(menuBarMarqueeDelaySeconds, 1.5)
+        XCTAssertEqual(menuBarMarqueeFadePoints, 14)
         XCTAssertEqual(menuBarMarqueePointsPerSecond, 30)
     }
 

@@ -104,7 +104,7 @@ enum MenuBarScreenshot {
         NSApp.activate(ignoringOtherApps: true)
 
         let menu = controller.makeMenu()
-        let wait = waitForScroll ? 2.4 : 0.45
+        let wait = waitForScroll ? 3.0 : 0.45
         var captured: NSImage?
         var opened = false
 
