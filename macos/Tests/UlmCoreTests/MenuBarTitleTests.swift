@@ -126,7 +126,54 @@ final class MenuBarTitleTests: XCTestCase {
             menuBarNowPlayingLine(title: "", artist: "", source: "Local"),
             "Local"
         )
-        XCTAssertEqual(menuBarNowPlayingLine(title: nil, artist: nil, source: ""), "Nothing playing")
+        XCTAssertEqual(menuBarNowPlayingLine(title: nil, artist: nil, source: ""), "Not playing")
+    }
+
+    func testHeaderTitleAndSubtitle() {
+        XCTAssertEqual(menuBarHeaderTitle(hasTrack: false, title: "Nude"), "Not playing")
+        XCTAssertEqual(menuBarHeaderTitle(hasTrack: true, title: "  Nude "), "Nude")
+        XCTAssertEqual(
+            menuBarHeaderSubtitle(
+                hasTrack: true,
+                artist: "Radiohead",
+                album: "In Rainbows",
+                source: "Spotify",
+                includeAlbum: true
+            ),
+            "Radiohead · In Rainbows · Spotify"
+        )
+        XCTAssertEqual(
+            menuBarHeaderSubtitle(
+                hasTrack: true,
+                artist: "Radiohead",
+                album: "In Rainbows",
+                source: "Spotify",
+                includeAlbum: false
+            ),
+            "Radiohead · Spotify"
+        )
+        XCTAssertEqual(
+            menuBarHeaderSubtitle(
+                hasTrack: false,
+                artist: "Radiohead",
+                album: "In Rainbows",
+                source: "Spotify",
+                includeAlbum: true
+            ),
+            ""
+        )
+    }
+
+    func testMenuWidthAndMarqueePolicy() {
+        XCTAssertEqual(menuBarMenuWidth(contentWidth: 180), 240)
+        XCTAssertEqual(menuBarMenuWidth(contentWidth: 280), 280)
+        XCTAssertEqual(menuBarMenuWidth(contentWidth: 400), 320)
+        XCTAssertFalse(menuBarShouldMarquee(reduceMotion: true, textWidth: 400, availableWidth: 200))
+        XCTAssertFalse(menuBarShouldMarquee(reduceMotion: false, textWidth: 180, availableWidth: 200))
+        XCTAssertTrue(menuBarShouldMarquee(reduceMotion: false, textWidth: 400, availableWidth: 200))
+        XCTAssertEqual(menuBarMarqueeDelaySeconds, 1.5)
+        XCTAssertEqual(menuBarMarqueeFadePoints, 14)
+        XCTAssertEqual(menuBarMarqueePointsPerSecond, 30)
     }
 
     func testDefaultMaxWidthIsStable() {

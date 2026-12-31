@@ -615,6 +615,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 title: controller.displayTitle,
                 artist: controller.displayArtist,
                 sourceLabel: controller.menuBarSourceLabel,
+                album: controller.displayAlbum,
+                artworkPath: controller.menuBarArtworkPath,
                 hasTrack: controller.menuBarHasTrack,
                 playing: controller.menuBarIsPlaying,
                 paused: controller.menuBarIsPaused,

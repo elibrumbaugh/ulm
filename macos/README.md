@@ -17,6 +17,7 @@ The shell:
 - Optionally shows the Spotify Up Next queue after a PKCE login
 - Jump-to-Track (`J` / `⌘J`), like/save (`L`), source pill, global hotkeys, and an optional menu bar icon
 - Optional menu bar song title (Title, Artist – Title, or Title – Artist), truncated at 220 pt, with a status menu for transport and Like
+- Status menu header shows title, artist, album, and source, with SF Symbols on every item
 - YouTube Music Bridge extension in `extensions/ytm-bridge`, talking to Ulm on `127.0.0.1:43822`
 - Standard Edit menu so Settings text fields accept ⌘V / ⌘C / ⌘X / ⌘A
 - Standard application, Window, and Help menus, including Hide Ulm and Services
