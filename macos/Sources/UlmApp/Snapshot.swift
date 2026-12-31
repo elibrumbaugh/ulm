@@ -57,6 +57,10 @@ enum Snapshot {
         }
         if mode == .all {
             try captureKeyStates(controller: controller, to: directory)
+            try captureMiniGlyphSheet(to: directory)
+        }
+        if mode == .all {
+            try captureMini(controller: controller, to: directory)
         }
         if mode == .all {
             controller.companion = nil
@@ -218,7 +222,7 @@ enum Snapshot {
         SettingsModel.playerSnapshotPath = true
         let settings = SettingsModel(player: controller)
         let host = NSHostingView(rootView: SettingsView(model: settings))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1580)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 1680)
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings.png"))
         try write(view: host, size: host.frame.size, to: directory.appendingPathComponent("settings-ytm.png"))
         SettingsModel.playerSnapshotPath = false
@@ -412,6 +416,378 @@ enum Snapshot {
         try data.write(to: url)
     }
 
+    private static func captureMiniGlyphSheet(to directory: URL) throws {
+        let glyphs: [(MiniGlyphKind, String)] = [
+            (.previous, "PREV"), (.play, "PLAY"), (.pause, "PAUSE"), (.next, "NEXT"), (.expand, "EXPAND"),
+        ]
+        let scales: [CGFloat] = [1, 1.25, 1.5, 2]
+        let zoom: CGFloat = 4
+        let key = NSSize(width: 32, height: 22)
+        let cell = NSSize(width: key.width * zoom + 16, height: key.height * zoom + 28)
+        let cols = glyphs.count
+        let rows = scales.count * 2
+        let image = NSImage(size: NSSize(width: CGFloat(cols) * cell.width + 24, height: CGFloat(rows) * cell.height + 24))
+        image.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: image.size).fill()
+        for (rowScale, scale) in scales.enumerated() {
+            for skin in 0..<2 {
+                let dark = skin == 1
+                let row = rowScale * 2 + skin
+                for (col, glyph) in glyphs.enumerated() {
+                    let origin = NSPoint(
+                        x: 12 + CGFloat(col) * cell.width,
+                        y: image.size.height - 12 - CGFloat(row + 1) * cell.height
+                    )
+                    let keyRect = NSRect(
+                        x: origin.x + 8,
+                        y: origin.y + 18,
+                        width: key.width * zoom,
+                        height: key.height * zoom
+                    )
+                    let play = glyph.0 == .play || glyph.0 == .pause
+                    let bg = play
+                        ? NSColor(srgbRed: 228 / 255, green: 60 / 255, blue: 25 / 255, alpha: 1)
+                        : (dark ? NSColor(srgbRed: 38 / 255, green: 38 / 255, blue: 36 / 255, alpha: 1)
+                           : NSColor(srgbRed: 242 / 255, green: 234 / 255, blue: 227 / 255, alpha: 1))
+                    bg.setFill()
+                    NSBezierPath(roundedRect: keyRect, xRadius: 6, yRadius: 6).fill()
+                    let logical = LogicalRect(x: 0, y: 0, width: Double(key.width), height: Double(key.height))
+                    let layout = miniGlyphLayout(kind: glyph.0, key: logical, backingScale: Double(scale))
+                    let ink: NSColor = play ? .white : (dark
+                        ? NSColor(srgbRed: 243 / 255, green: 241 / 255, blue: 236 / 255, alpha: 1)
+                        : NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1))
+                    ink.setFill()
+                    ink.setStroke()
+                    for bar in layout.bars {
+                        NSRect(
+                            x: keyRect.minX + CGFloat(bar.x) * zoom,
+                            y: keyRect.maxY - CGFloat(bar.y + bar.height) * zoom,
+                            width: CGFloat(bar.width) * zoom,
+                            height: CGFloat(bar.height) * zoom
+                        ).fill()
+                    }
+                    if let triangle = layout.triangle {
+                        let path = NSBezierPath()
+                        path.move(to: NSPoint(
+                            x: keyRect.minX + CGFloat(triangle.baseX) * zoom,
+                            y: keyRect.maxY - CGFloat(triangle.midY - triangle.halfHeight) * zoom
+                        ))
+                        path.line(to: NSPoint(
+                            x: keyRect.minX + CGFloat(triangle.tipX) * zoom,
+                            y: keyRect.maxY - CGFloat(triangle.midY) * zoom
+                        ))
+                        path.line(to: NSPoint(
+                            x: keyRect.minX + CGFloat(triangle.baseX) * zoom,
+                            y: keyRect.maxY - CGFloat(triangle.midY + triangle.halfHeight) * zoom
+                        ))
+                        path.close()
+                        path.fill()
+                    }
+                    if let expand = layout.expand {
+                        let path = NSBezierPath(rect: NSRect(
+                            x: keyRect.minX + CGFloat(expand.x) * zoom,
+                            y: keyRect.maxY - CGFloat(expand.y + expand.height) * zoom,
+                            width: CGFloat(expand.width) * zoom,
+                            height: CGFloat(expand.height) * zoom
+                        ))
+                        path.lineWidth = 1.25 * zoom
+                        path.stroke()
+                    }
+                    StudioType.draw(
+                        "\(glyph.1) \(scale)× \(dark ? "C" : "B")",
+                        at: NSPoint(x: origin.x + 8, y: origin.y + 2),
+                        color: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1),
+                        size: 9,
+                        weight: .medium
+                    )
+                }
+            }
+        }
+        image.unlockFocus()
+        try writeImage(image, to: directory.appendingPathComponent("mini-keys-4x.png"))
+    }
+
+    private static func captureMini(controller: PlayerController, to directory: URL) throws {
+        MiniGlass.snapshotCapture = true
+        defer { MiniGlass.snapshotCapture = false }
+        controller.companion = nil
+        controller.preferredSource = .local
+        _ = controller.engine.play()
+        let duration = controller.engine.durationSecs
+        if duration > 1 {
+            _ = controller.engine.seek(seconds: duration * 0.42)
+        }
+
+        let boardPad: CGFloat = 48
+        let labelCol: CGFloat = 28
+        let colGap: CGFloat = 36
+        let rowGap: CGFloat = 44
+        let shadowPad: CGFloat = 18
+        let layouts = MiniLayout.allCases
+        let sizes = MiniSize.allCases
+        let ink = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1)
+
+        func columnWidth(layout: MiniLayout) -> CGFloat {
+            CGFloat(miniWindowSize(layout: layout, size: .large).width) + shadowPad * 2
+        }
+
+        let skinWidth = labelCol + layouts.reduce(CGFloat(0)) { $0 + columnWidth(layout: $1) } + colGap * 2
+        let boardWidth = boardPad * 2 + skinWidth + 56 + skinWidth
+        var boardHeight = boardPad + 22 + 22
+        for size in sizes {
+            var rowH: CGFloat = 0
+            for layout in layouts {
+                rowH = max(rowH, CGFloat(miniWindowSize(layout: layout, size: size).height) + shadowPad * 2)
+            }
+            boardHeight += rowH + rowGap
+        }
+        boardHeight += 28 + 160 + shadowPad * 2 + boardPad
+
+        let board = NSImage(size: NSSize(width: boardWidth, height: boardHeight))
+        board.lockFocus()
+        NSColor(srgbRed: 232 / 255, green: 228 / 255, blue: 220 / 255, alpha: 1).setFill()
+        NSRect(origin: .zero, size: board.size).fill()
+
+        func miniImage(
+            layout: MiniLayout,
+            size: MiniSize,
+            cover: MiniDemoArt.Cover?,
+            hover: Bool
+        ) throws -> NSImage {
+            controller.mini.layout = layout
+            controller.mini.size = size
+            let dim = miniWindowSize(layout: layout, size: size)
+            let view = MiniPlayerView(controller: controller)
+            view.art = cover?.image
+            // Small chrome must prove truncation, so S uses a title that cannot fit.
+            view.demoTitle = size == .small ? "Soft Machines for Leaving the North Harbour" : cover?.title
+            view.demoArtist = cover?.artist
+            view.snapshotHover = hover
+            view.hoverProgress = hover ? 1 : 0
+            view.frame = NSRect(x: 0, y: 0, width: dim.width, height: dim.height)
+            view.prepareSnapshot()
+            let host = MiniGlass.makeHost(
+                chrome: view,
+                size: size,
+                dark: controller.settingsUsesDarkChrome
+            )
+            let raw = try Snapshot.image(of: host, size: NSSize(width: dim.width, height: dim.height))
+            return framedMini(raw, size: size)
+        }
+
+        func drawSkin(dark: Bool, originX: CGFloat) throws {
+            controller.applyAppearance(dark ? .charcoal : .bone)
+            StudioType.draw(
+                dark ? "CHARCOAL" : "BONE",
+                at: NSPoint(x: originX, y: boardHeight - boardPad - 12),
+                color: ink,
+                size: 11,
+                weight: .medium,
+                tracking: 1.4
+            )
+            var headerX = originX + labelCol
+            for layout in layouts {
+                StudioType.draw(
+                    layout.menuTitle.uppercased(),
+                    at: NSPoint(x: headerX + shadowPad, y: boardHeight - boardPad - 34),
+                    color: ink,
+                    size: 10,
+                    weight: .medium,
+                    tracking: 1.2
+                )
+                headerX += columnWidth(layout: layout) + colGap
+            }
+            var yTop = boardPad + 44
+            for (row, size) in sizes.enumerated() {
+                StudioType.draw(
+                    size.menuTitle,
+                    at: NSPoint(x: originX, y: boardHeight - yTop - 18),
+                    color: ink,
+                    size: 11,
+                    weight: .medium,
+                    tracking: 1.0
+                )
+                var x = originX + labelCol
+                var rowH: CGFloat = 0
+                let cover = MiniDemoArt.cover(at: row)
+                for layout in layouts {
+                    let image = try miniImage(layout: layout, size: size, cover: cover, hover: false)
+                    let drawY = boardHeight - yTop - image.size.height
+                    image.draw(at: NSPoint(x: x, y: drawY), from: .zero, operation: .sourceOver, fraction: 1)
+                    x += columnWidth(layout: layout) + colGap
+                    rowH = max(rowH, image.size.height)
+                }
+                yTop += rowH + rowGap
+            }
+        }
+
+        try drawSkin(dark: false, originX: boardPad)
+        try drawSkin(dark: true, originX: boardPad + skinWidth + 56)
+
+        let footerTop = boardHeight - boardPad - 160 - shadowPad * 2 - 22
+        let footerY = boardPad
+        controller.applyAppearance(.bone)
+        let boneNone = try miniImage(layout: .tile, size: .medium, cover: nil, hover: false)
+        boneNone.draw(at: NSPoint(x: boardPad + labelCol, y: footerY), from: .zero, operation: .sourceOver, fraction: 1)
+        StudioType.draw("NO ART", at: NSPoint(x: boardPad + labelCol, y: footerY + boneNone.size.height + 4), color: ink, size: 10, weight: .medium, tracking: 1.2)
+        let hoverCover = MiniDemoArt.cover(at: 1)
+        let boneHover = try miniImage(layout: .tile, size: .medium, cover: hoverCover, hover: true)
+        boneHover.draw(at: NSPoint(x: boardPad + labelCol + 200, y: footerY), from: .zero, operation: .sourceOver, fraction: 1)
+        StudioType.draw("TILE HOVER", at: NSPoint(x: boardPad + labelCol + 200, y: footerY + boneHover.size.height + 4), color: ink, size: 10, weight: .medium, tracking: 1.2)
+
+        controller.applyAppearance(.charcoal)
+        let charcoalNone = try miniImage(layout: .tile, size: .medium, cover: nil, hover: false)
+        charcoalNone.draw(at: NSPoint(x: boardPad + skinWidth + 56 + labelCol, y: footerY), from: .zero, operation: .sourceOver, fraction: 1)
+        StudioType.draw("NO ART", at: NSPoint(x: boardPad + skinWidth + 56 + labelCol, y: footerY + charcoalNone.size.height + 4), color: ink, size: 10, weight: .medium, tracking: 1.2)
+        let charcoalHover = try miniImage(layout: .tile, size: .medium, cover: hoverCover, hover: true)
+        charcoalHover.draw(at: NSPoint(x: boardPad + skinWidth + 56 + labelCol + 200, y: footerY), from: .zero, operation: .sourceOver, fraction: 1)
+        StudioType.draw("TILE HOVER", at: NSPoint(x: boardPad + skinWidth + 56 + labelCol + 200, y: footerY + charcoalHover.size.height + 4), color: ink, size: 10, weight: .medium, tracking: 1.2)
+        _ = footerTop
+
+        board.unlockFocus()
+        try writeImage(board, to: directory.appendingPathComponent("mini-board.png"))
+
+        controller.applyAppearance(.bone)
+        let tileCover = MiniDemoArt.cover(at: 4)
+        let deckCover = MiniDemoArt.cover(at: 1)
+        let tileImage = try miniImage(layout: .tile, size: .medium, cover: tileCover, hover: false)
+        let deckImage = try miniImage(layout: .deck, size: .medium, cover: deckCover, hover: false)
+        let desktop = NSImage(size: NSSize(width: 1200, height: 760))
+        desktop.lockFocus()
+        drawDesktopWallpaper(in: NSRect(x: 0, y: 0, width: 1200, height: 760))
+        drawDesktopMenuBar(width: 1200, height: 760)
+        drawBlurredWindowCorner()
+        tileImage.draw(at: NSPoint(x: 1200 - tileImage.size.width - 36, y: 760 - 28 - tileImage.size.height - 28), from: .zero, operation: .sourceOver, fraction: 1)
+        deckImage.draw(at: NSPoint(x: 1200 - tileImage.size.width - deckImage.size.width - 64, y: 760 - 28 - deckImage.size.height - 28), from: .zero, operation: .sourceOver, fraction: 1)
+        desktop.unlockFocus()
+        try writeImage(desktop, to: directory.appendingPathComponent("mini-on-desktop.png"))
+
+        controller.applyAppearance(.bone)
+        let stripCover = MiniDemoArt.cover(at: 2)
+        for size in MiniSize.allCases {
+            let image = try miniImage(layout: .strip, size: size, cover: stripCover, hover: false)
+            try writeImage(image, to: directory.appendingPathComponent("mini-strip-\(size.rawValue).png"))
+        }
+
+        let bright = MiniDemoArt.cover(at: 4)
+        for (name, darkWall) in [("light", false), ("dark", true)] {
+            let deck = try miniImage(layout: .deck, size: .medium, cover: deckCover, hover: false)
+            let strip = try miniImage(layout: .strip, size: .medium, cover: stripCover, hover: false)
+            let canvas = NSImage(size: NSSize(width: 560, height: 460))
+            canvas.lockFocus()
+            drawProofWallpaper(dark: darkWall, in: NSRect(x: 0, y: 0, width: 560, height: 460))
+            deck.draw(at: NSPoint(x: 36, y: 36), from: .zero, operation: .sourceOver, fraction: 1)
+            strip.draw(at: NSPoint(x: 36, y: 460 - strip.size.height - 28), from: .zero, operation: .sourceOver, fraction: 1)
+            canvas.unlockFocus()
+            try writeImage(canvas, to: directory.appendingPathComponent("mini-glass-\(name).png"))
+        }
+        let hover = try miniImage(layout: .tile, size: .medium, cover: bright, hover: true)
+        let tileCanvas = NSImage(size: NSSize(width: hover.size.width + 48, height: hover.size.height + 48))
+        tileCanvas.lockFocus()
+        drawProofWallpaper(dark: false, in: NSRect(origin: .zero, size: tileCanvas.size))
+        hover.draw(at: NSPoint(x: 24, y: 24), from: .zero, operation: .sourceOver, fraction: 1)
+        tileCanvas.unlockFocus()
+        try writeImage(tileCanvas, to: directory.appendingPathComponent("mini-tile-hover-bright.png"))
+
+        controller.mini = .default
+        controller.applyAppearance(.bone)
+        _ = controller.engine.stop()
+    }
+
+    private static func drawProofWallpaper(dark: Bool, in rect: NSRect) {
+        if dark {
+            NSColor(srgbRed: 28 / 255, green: 32 / 255, blue: 40 / 255, alpha: 1).setFill()
+        } else {
+            NSColor(srgbRed: 214 / 255, green: 222 / 255, blue: 232 / 255, alpha: 1).setFill()
+        }
+        rect.fill()
+        (dark ? NSColor(srgbRed: 70 / 255, green: 90 / 255, blue: 120 / 255, alpha: 1) : NSColor.white).withAlphaComponent(0.35).setFill()
+        NSBezierPath(ovalIn: NSRect(x: rect.width * 0.45, y: rect.height * 0.2, width: 180, height: 180)).fill()
+    }
+
+    private static func framedMini(_ image: NSImage, size: MiniSize) -> NSImage {
+        let pad: CGFloat = 18
+        let canvas = NSImage(size: NSSize(width: image.size.width + pad * 2, height: image.size.height + pad * 2))
+        canvas.lockFocus()
+        NSColor.clear.setFill()
+        NSRect(origin: .zero, size: canvas.size).fill()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.28)
+        shadow.shadowBlurRadius = size == .small ? 8 : 12
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
+        shadow.set()
+        let radius = CGFloat(miniCornerRadius(size: size))
+        let rect = NSRect(x: pad, y: pad, width: image.size.width, height: image.size.height)
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+        NSShadow().set()
+        NSGraphicsContext.current?.saveGraphicsState()
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.current?.restoreGraphicsState()
+        canvas.unlockFocus()
+        return canvas
+    }
+
+    private static func drawDesktopWallpaper(in rect: NSRect) {
+        for y in 0..<Int(rect.height) {
+            let t = CGFloat(y) / rect.height
+            let color = NSColor(
+                srgbRed: 0.62 + 0.16 * t,
+                green: 0.64 + 0.12 * t,
+                blue: 0.66 + 0.08 * (1 - t),
+                alpha: 1
+            )
+            color.setFill()
+            NSRect(x: 0, y: CGFloat(y), width: rect.width, height: 1).fill()
+        }
+        NSColor(srgbRed: 0.78, green: 0.74, blue: 0.68, alpha: 0.18).setFill()
+        NSBezierPath(ovalIn: NSRect(x: -80, y: 80, width: 520, height: 360)).fill()
+        NSColor(srgbRed: 0.42, green: 0.46, blue: 0.50, alpha: 0.12).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 640, y: -40, width: 620, height: 420)).fill()
+    }
+
+    private static func drawDesktopMenuBar(width: CGFloat, height: CGFloat) {
+        NSColor(srgbRed: 0.93, green: 0.92, blue: 0.90, alpha: 0.92).setFill()
+        NSRect(x: 0, y: height - 28, width: width, height: 28).fill()
+        NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.18).setFill()
+        NSRect(x: 0, y: height - 28, width: width, height: 1).fill()
+        StudioType.draw("Ulm", at: NSPoint(x: 18, y: height - 20), color: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 1), size: 12, weight: .semibold)
+        StudioType.draw("File   Edit   View   Window", at: NSPoint(x: 58, y: height - 20), color: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.72), size: 12, weight: .medium)
+        StudioType.draw("9:41", at: NSPoint(x: width - 52, y: height - 20), color: NSColor(srgbRed: 56 / 255, green: 52 / 255, blue: 49 / 255, alpha: 0.8), size: 12, weight: .medium, digits: true)
+    }
+
+    private static func drawBlurredWindowCorner() {
+        // Soft generic window corner in the lower left. Drawn as offset copies so
+        // the snapshot does not depend on Core Image producing a visible bitmap.
+        let origin = NSPoint(x: -150, y: -70)
+        let size = NSSize(width: 460, height: 300)
+        for (dx, dy, alpha) in [
+            (0.0, 0.0, 0.22),
+            (3.0, 2.0, 0.16),
+            (-3.0, -2.0, 0.16),
+            (6.0, -3.0, 0.10),
+            (-5.0, 4.0, 0.10),
+        ] as [(CGFloat, CGFloat, CGFloat)] {
+            drawGenericWindow(
+                in: NSRect(x: origin.x + dx, y: origin.y + dy, width: size.width, height: size.height),
+                alpha: alpha
+            )
+        }
+    }
+
+    private static func drawGenericWindow(in rect: NSRect, alpha: CGFloat) {
+        NSColor(srgbRed: 0.90, green: 0.88, blue: 0.84, alpha: alpha).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
+        NSColor(srgbRed: 0.72, green: 0.70, blue: 0.66, alpha: alpha).setFill()
+        NSRect(x: rect.minX, y: rect.maxY - 28, width: rect.width, height: 28).fill()
+        NSColor(srgbRed: 0.48, green: 0.46, blue: 0.43, alpha: alpha).setFill()
+        NSBezierPath(ovalIn: NSRect(x: rect.minX + 18, y: rect.maxY - 20, width: 10, height: 10)).fill()
+        NSBezierPath(ovalIn: NSRect(x: rect.minX + 34, y: rect.maxY - 20, width: 10, height: 10)).fill()
+        NSBezierPath(ovalIn: NSRect(x: rect.minX + 50, y: rect.maxY - 20, width: 10, height: 10)).fill()
+    }
+
     private static func writeTower(
         controller: PlayerController,
         dark: Bool,
@@ -480,7 +856,7 @@ enum Snapshot {
         return tower
     }
 
-    private static func image(of view: NSView, size: NSSize) throws -> NSImage {
+    static func image(of view: NSView, size: NSSize) throws -> NSImage {
         view.frame = NSRect(origin: .zero, size: size)
         view.layoutSubtreeIfNeeded()
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {

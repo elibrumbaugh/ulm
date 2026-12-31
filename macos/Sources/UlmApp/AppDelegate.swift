@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var mainWC: CompactWindowController!
     var eqWC: CompactWindowController!
     var playlistWC: CompactWindowController!
+    var miniWC: MiniWindowController?
+    let miniMorph = MiniMorph()
+    var miniMorphEntering = false
     var settingsWindow: NSWindow?
     var settingsModel: SettingsModel?
     var timer: Timer?
@@ -88,14 +91,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         placeWindows()
         docking.applyScaleAndShade()
-        mainWC.showWindow(nil)
-        eqWC.showWindow(nil)
-        playlistWC.showWindow(nil)
-        docking.rebuildLinks()
-        docking.rebuildChildWindows()
-        applyWindowLevels()
-        NSApp.activate(ignoringOtherApps: true)
-        mainWC.window?.makeKeyAndOrderFront(nil)
+        if controller.mini.active {
+            enterMini(persist: false)
+        } else {
+            mainWC.showWindow(nil)
+            eqWC.showWindow(nil)
+            playlistWC.showWindow(nil)
+            docking.rebuildLinks()
+            docking.rebuildChildWindows()
+            applyWindowLevels()
+            NSApp.activate(ignoringOtherApps: true)
+            mainWC.window?.makeKeyAndOrderFront(nil)
+        }
 
         installMenu()
         installKeys()
@@ -151,6 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        miniWC?.persistOrigin()
+        controller.persistMini()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Compact chrome lives in NSPanels. Keep the player alive when an
         // NSOpenPanel closes; the main window close button still quits.
@@ -158,6 +170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if controller.mini.active {
+            miniWC?.window?.makeKeyAndOrderFront(nil)
+            return true
+        }
         if !flag {
             mainWC?.showWindow(nil)
             eqWC?.showWindow(nil)
@@ -185,6 +201,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if controller.engine.state == .playing || controller.showingCompanion {
             playlistWC.chrome.needsDisplay = true
         }
+        if controller.mini.active {
+            controller.refreshMiniArt()
+            miniWC?.chrome.art = controller.miniArtImage
+            miniWC?.chrome.needsDisplay = true
+        }
         nowPlaying.publish()
         syncMenuBar()
     }
@@ -195,6 +216,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWC.chrome.needsDisplay = true
         eqWC.chrome.needsDisplay = true
         playlistWC.chrome.needsDisplay = true
+        if controller.mini.active {
+            controller.refreshMiniArt()
+            if !miniMorph.isRunning {
+                miniWC?.applySize(animated: !MotionTokens.keyboardEvent)
+            }
+            miniWC?.chrome.art = controller.miniArtImage
+            miniWC?.chrome.needsDisplay = true
+            miniWC?.applyLevelAndSpaces()
+        }
         settingsModel?.reload()
         applySettingsAppearance()
         applyWindowLevels()
@@ -220,6 +250,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case "shade":
             controller.mainShaded.toggle()
+        case "mini":
+            enterMini()
+            return
         case "close":
             NSApp.terminate(nil)
         case "prev":
@@ -377,6 +410,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenu.addItem(withTitle: "Playlist", action: #selector(togglePlaylist), keyEquivalent: "3")
         viewMenu.addItem(withTitle: "Cycle Scale", action: #selector(toggleScale), keyEquivalent: "d")
         viewMenu.addItem(NSMenuItem.separator())
+        let miniItem = NSMenuItem(title: "Mini Player", action: #selector(toggleMiniPlayer), keyEquivalent: "m")
+        miniItem.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(miniItem)
+        viewMenu.addItem(NSMenuItem.separator())
         let appearanceItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
         let appearanceMenu = NSMenu(title: "Appearance")
         appearanceMenu.addItem(withTitle: "Ulm Studio (Bone)", action: #selector(useBone), keyEquivalent: "")
@@ -519,6 +556,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch event.keyCode {
         case 49:
             controller.playPause()
+            flashMiniKey("play")
             return true
         case 123:
             controller.seek(by: -5)
@@ -554,14 +592,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch chars {
         case "z":
             controller.previousTrack()
+            flashMiniKey("prev")
         case "x":
             controller.playLocalOrCompanion()
+            flashMiniKey("play")
         case "c":
             controller.pauseLocalOrCompanion()
+            flashMiniKey("play")
         case "v":
             controller.stopPlayback()
+            flashMiniKey("play")
         case "b":
             controller.nextTrack()
+            flashMiniKey("next")
         case "s":
             controller.toggleShuffle()
         case "r":
@@ -603,6 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         playlistWC.window?.level = level
         settingsWindow?.level = level
         jumpWC?.window?.level = controller.alwaysOnTop ? .floating : .modalPanel
+        miniWC?.applyLevelAndSpaces()
         alwaysOnTopItem?.state = controller.alwaysOnTop ? .on : .off
         syncMenuBar()
     }
@@ -638,10 +682,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch action {
         case .playPause:
             controller.playPause()
+            flashMiniKey("play")
         case .next:
             controller.nextTrack()
+            flashMiniKey("next")
         case .previous:
             controller.previousTrack()
+            flashMiniKey("prev")
         case .toggleVisible:
             toggleUlmVisible()
         case .jump:
@@ -657,16 +704,221 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mainWC.window?.orderOut(nil)
             eqWC.window?.orderOut(nil)
             playlistWC.window?.orderOut(nil)
+            miniWC?.window?.orderOut(nil)
             jumpWC?.closeJump()
         }
     }
 
     private func showUlm() {
         ulmHidden = false
-        mainWC.window?.makeKeyAndOrderFront(nil)
-        if controller.eqVisible { eqWC.window?.orderFront(nil) }
-        if controller.playlistVisible { playlistWC.window?.orderFront(nil) }
+        if controller.mini.active {
+            miniWC?.window?.makeKeyAndOrderFront(nil)
+        } else {
+            mainWC.window?.makeKeyAndOrderFront(nil)
+            if controller.eqVisible { eqWC.window?.orderFront(nil) }
+            if controller.playlistVisible { playlistWC.window?.orderFront(nil) }
+        }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func toggleMiniPlayer() {
+        toggleMini(keyboard: MotionTokens.keyboardEvent)
+    }
+
+    func toggleMini(keyboard: Bool) {
+        if controller.mini.active {
+            exitMini(keyboard: keyboard)
+        } else {
+            enterMini(keyboard: keyboard)
+        }
+    }
+
+    func enterMini(persist: Bool = true, keyboard: Bool = false) {
+        let firstUse = UserDefaults.standard.object(forKey: MiniDefaultsKey.alwaysOnTop) == nil
+        controller.mini = miniEntering(controller.mini, firstUse: firstUse)
+        if persist { controller.persistMini() }
+        jumpWC?.closeJump()
+        ensureMiniWindow()
+        miniWC?.applyLevelAndSpaces()
+        controller.refreshMiniArt()
+        miniWC?.chrome.art = controller.miniArtImage
+        miniMorph.onOverlayClick = { [weak self] in self?.toggleMini(keyboard: false) }
+
+        let reduce = MotionTokens.reduceMotion
+        let live = miniMorph.presentationScreenFrame()
+        let towerShot = MiniCapture.composite(windows: [mainWC.window, eqWC.window, playlistWC.window])
+        let start = live ?? towerShot?.frame ?? MiniCapture.unionFrame([mainWC.window, eqWC.window, playlistWC.window])
+        let animated = persist && !keyboard && start != nil && (mainWC.window?.isVisible == true || miniMorph.isRunning)
+        guard animated, let start, let miniWindow = miniWC?.window else {
+            miniMorph.cancel()
+            hideTower()
+            miniWC?.restoreOrPlace()
+            miniWC?.showWindow(nil)
+            miniWC?.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            settingsModel?.reload()
+            return
+        }
+
+        miniWC?.morph.cancel()
+        miniWC?.restoreOrPlace(front: false)
+        let end = miniWindow.frame
+        miniWindow.orderOut(nil)
+        let incoming = MiniCapture.image(of: miniWC?.chrome ?? miniWindow.contentView!)
+        let outgoing = towerShot?.image ?? MiniCapture.image(of: miniWindow)
+        hideTower()
+        miniMorphEntering = true
+        let duration = MotionTokens.towerDuration(enteringMini: true, keyboard: false, reduceMotion: reduce)
+        miniMorph.run(
+            from: start,
+            to: end,
+            startRadius: 0,
+            endRadius: CGFloat(miniCornerRadius(size: controller.mini.size)),
+            outgoingImage: outgoing,
+            incomingImage: incoming,
+            duration: duration,
+            reduceMotion: reduce,
+            reduceTransparency: MotionTokens.reduceTransparency
+        ) { [weak self] in
+            self?.settleMiniWindows()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsModel?.reload()
+    }
+
+    func exitMini(keyboard: Bool = false) {
+        miniWC?.persistOrigin()
+        miniWC?.morph.cancel()
+        controller.mini = miniLeaving(controller.mini)
+        controller.persistMini()
+        let reduce = MotionTokens.reduceMotion
+        let live = miniMorph.presentationScreenFrame()
+        guard let miniWindow = miniWC?.window, miniWindow.isVisible || live != nil || miniMorph.isRunning else {
+            finishExitMini()
+            return
+        }
+        if keyboard {
+            miniMorph.cancel()
+            finishExitMini()
+            return
+        }
+        let start = live ?? miniWindow.frame
+        let outgoing = MiniCapture.image(of: miniWindow) ?? MiniCapture.image(of: miniWC?.chrome ?? miniWindow.contentView!)
+        miniWindow.orderOut(nil)
+        showTowerWindows()
+        let towerShot = MiniCapture.composite(windows: [mainWC.window, eqWC.window, playlistWC.window])
+        let end = towerShot?.frame ?? mainWC.window?.frame ?? start
+        hideTower()
+        miniMorphEntering = false
+        miniMorph.onOverlayClick = { [weak self] in self?.toggleMini(keyboard: false) }
+        let duration = MotionTokens.towerDuration(enteringMini: false, keyboard: false, reduceMotion: reduce)
+        miniMorph.run(
+            from: start,
+            to: end,
+            startRadius: CGFloat(miniCornerRadius(size: miniWC?.player.mini.size ?? .medium)),
+            endRadius: 0,
+            outgoingImage: outgoing,
+            incomingImage: towerShot?.image,
+            duration: duration,
+            reduceMotion: reduce,
+            reduceTransparency: MotionTokens.reduceTransparency
+        ) { [weak self] in
+            self?.settleMiniWindows()
+        }
+    }
+
+    private func settleMiniWindows() {
+        if controller.mini.active {
+            finishEnterMini()
+        } else {
+            finishExitMini()
+        }
+    }
+
+    private func finishEnterMini() {
+        guard controller.mini.active else { return }
+        hideTower()
+        miniWC?.chrome.endMorphContent()
+        miniWC?.applyCornerRadius()
+        miniWC?.window?.makeKeyAndOrderFront(nil)
+        miniWC?.window?.invalidateShadow()
+        miniWC?.persistOrigin()
+        NSApp.activate(ignoringOtherApps: true)
+        settingsModel?.reload()
+    }
+
+    private func finishExitMini() {
+        guard !controller.mini.active else { return }
+        miniWC?.chrome.endMorphContent()
+        miniWC?.window?.orderOut(nil)
+        showTowerWindows()
+        docking.rebuildLinks()
+        docking.rebuildChildWindows()
+        applyWindowLevels()
+        mainWC.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        settingsModel?.reload()
+    }
+
+    private func showTowerWindows() {
+        mainWC.showWindow(nil)
+        if controller.eqVisible { eqWC.showWindow(nil) }
+        if controller.playlistVisible { playlistWC.showWindow(nil) }
+    }
+
+    private func flashMiniKey(_ id: String) {
+        guard controller.mini.active else { return }
+        miniWC?.chrome.flashKeyboardKey(id)
+    }
+
+    private func ensureMiniWindow() {
+        if miniWC != nil { return }
+        let mini = MiniWindowController(player: controller)
+        mini.onExitMini = { [weak self] in self?.exitMini() }
+        mini.onStateChange = { [weak self] in
+            self?.settingsModel?.reload()
+            self?.miniWC?.chrome.needsDisplay = true
+        }
+        mini.chrome.onAction = { [weak self] action in
+            self?.handleMini(action)
+        }
+        miniWC = mini
+    }
+
+    private func hideTower(after delay: TimeInterval = 0) {
+        let hide = { [weak self] in
+            self?.mainWC.window?.orderOut(nil)
+            self?.eqWC.window?.orderOut(nil)
+            self?.playlistWC.window?.orderOut(nil)
+        }
+        if delay <= 0 {
+            hide()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: hide)
+        }
+    }
+
+    private func handleMini(_ action: String) {
+        switch action {
+        case "prev":
+            controller.previousTrack()
+        case "play":
+            controller.playPause()
+        case "next":
+            controller.nextTrack()
+        case "moved":
+            miniWC?.snapToScreen()
+            miniWC?.persistOrigin()
+            miniWC?.keepVisible()
+            return
+        case "expand":
+            exitMini()
+            return
+        default:
+            break
+        }
+        controller.refresh()
+        miniWC?.keepVisible()
     }
 
     @objc func useBone() {

@@ -88,6 +88,55 @@
     );
   }
 
+  function currentVideoId() {
+    const selected = document.querySelector(
+      "ytmusic-player-queue-item[selected], ytmusic-player-queue-item[play-button-state='playing']"
+    );
+    const fromQueue =
+      selected?.getAttribute("video-id") ||
+      selected?.querySelector("[video-id]")?.getAttribute("video-id") ||
+      "";
+    if (fromQueue) return fromQueue;
+    try {
+      const params = new URLSearchParams(location.search);
+      return params.get("v") || "";
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  function upgradeThumbnail(raw, videoId) {
+    const src = String(raw || "").trim();
+    const idFromURL = (() => {
+      const markers = ["/vi/", "/vi_webp/"];
+      for (const marker of markers) {
+        const index = src.indexOf(marker);
+        if (index >= 0) {
+          const rest = src.slice(index + marker.length);
+          const id = rest.split("/")[0];
+          if (id && id.length >= 8) return id;
+        }
+      }
+      return "";
+    })();
+    const id = idFromURL || videoId;
+    if (id) return "https://i.ytimg.com/vi/" + id + "/maxresdefault.jpg";
+    if (src.includes("googleusercontent.com") || src.includes("ggpht.com")) {
+      const eq = src.lastIndexOf("=");
+      if (eq >= 0) return src.slice(0, eq) + "=w720-h720-l90-rj";
+    }
+    return src;
+  }
+
+  function thumbnailURL() {
+    const bar = playerBar();
+    const img =
+      (bar && bar.querySelector(".image img, img.image, yt-img-shadow img, .thumbnail img")) ||
+      document.querySelector("ytmusic-player-bar img");
+    const src = (img && (img.currentSrc || img.src || img.getAttribute("src"))) || "";
+    return upgradeThumbnail(src, currentVideoId());
+  }
+
   function shuffleButton() {
     return document.querySelector(
       "ytmusic-player-bar .shuffle, ytmusic-player-bar #right-controls [aria-label*='huffle'], ytmusic-player-bar [aria-label*='huffle'], ytmusic-player-bar [title*='huffle']"
@@ -174,6 +223,7 @@
       listUnavailable,
       shuffle: shuffleOn(),
       repeat: repeatMode(),
+      thumbnail: thumbnailURL(),
     };
   }
 

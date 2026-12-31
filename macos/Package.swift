@@ -31,6 +31,7 @@ let ulmLink: [LinkerSetting] = [
     .linkedFramework("Network"),
     .linkedFramework("CryptoKit"),
     .linkedFramework("Carbon"),
+    .linkedFramework("AVFoundation"),
 ]
 
 let package = Package(

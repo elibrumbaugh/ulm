@@ -41,6 +41,7 @@ public struct YtmBridgeState: Equatable, Sendable {
     public var listUnavailable: Bool
     public var shuffle: Bool
     public var repeatMode: CompanionRepeatMode
+    public var thumbnailURL: String
 
     public init(
         title: String = "",
@@ -56,7 +57,8 @@ public struct YtmBridgeState: Equatable, Sendable {
         playlistTitle: String = "",
         listUnavailable: Bool = false,
         shuffle: Bool = false,
-        repeatMode: CompanionRepeatMode = .off
+        repeatMode: CompanionRepeatMode = .off,
+        thumbnailURL: String = ""
     ) {
         self.title = title
         self.artist = artist
@@ -72,6 +74,7 @@ public struct YtmBridgeState: Equatable, Sendable {
         self.listUnavailable = listUnavailable
         self.shuffle = shuffle
         self.repeatMode = repeatMode
+        self.thumbnailURL = thumbnailURL
     }
 
     public var asExternalTrack: ExternalTrack? {
@@ -87,7 +90,8 @@ public struct YtmBridgeState: Equatable, Sendable {
             volume: volume,
             liked: liked,
             shuffle: shuffle,
-            repeatMode: repeatMode
+            repeatMode: repeatMode,
+            artworkURL: ytmHighResThumbnail(thumbnailURL)
         )
     }
 }
@@ -133,6 +137,7 @@ public func encodeYtmBridgeState(_ state: YtmBridgeState) -> Data? {
         "listUnavailable": state.listUnavailable,
         "shuffle": state.shuffle,
         "repeat": state.repeatMode.rawValue,
+        "thumbnail": state.thumbnailURL,
     ]
     if let currentIndex = state.currentIndex {
         root["currentIndex"] = currentIndex
@@ -174,7 +179,8 @@ public func decodeYtmBridgeState(_ data: Data) -> YtmBridgeState? {
         playlistTitle: sanitizedCompanionListTitle(root["playlistTitle"] as? String ?? "", fallback: ""),
         listUnavailable: jsonBool(root["listUnavailable"]),
         shuffle: jsonBool(root["shuffle"]),
-        repeatMode: CompanionRepeatMode.fromYtm(root["repeat"] as? String)
+        repeatMode: CompanionRepeatMode.fromYtm(root["repeat"] as? String),
+        thumbnailURL: ytmHighResThumbnail(root["thumbnail"] as? String ?? "")
     )
 }
 

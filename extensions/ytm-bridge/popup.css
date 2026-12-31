@@ -240,7 +240,7 @@ body {
 .key.play[data-playing="true"] {
   background: var(--verm);
   border-color: #c43316;
-  color: var(--bone);
+  color: #ffffff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 

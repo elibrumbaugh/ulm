@@ -93,6 +93,9 @@ final class PlayerController {
     var pendingVolumeAt: TimeInterval?
     var lastSeekSentAt: TimeInterval?
     var lastVolumeSentAt: TimeInterval?
+    var mini = MiniPlayerState.default
+    let albumArt = AlbumArtStore()
+    var miniArtImage: NSImage?
 
     init(headless: Bool = false, snapshot: Bool = false) {
         engine = UlmEngineHandle(headless: headless)
@@ -157,6 +160,87 @@ final class PlayerController {
                 menuBarTitleStyle = .title
             }
             ytmBridge.start()
+            mini = Self.loadMiniState()
+        }
+        albumArt.onUpdate = { [weak self] in
+            self?.refreshMiniArt()
+            self?.onChange?()
+        }
+    }
+
+    static func loadMiniState() -> MiniPlayerState {
+        var values: [String: Any] = [:]
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: MiniDefaultsKey.active) != nil {
+            values[MiniDefaultsKey.active] = defaults.bool(forKey: MiniDefaultsKey.active)
+        }
+        if let layout = defaults.string(forKey: MiniDefaultsKey.layout) {
+            values[MiniDefaultsKey.layout] = layout
+        }
+        if let size = defaults.string(forKey: MiniDefaultsKey.size) {
+            values[MiniDefaultsKey.size] = size
+        }
+        if defaults.object(forKey: MiniDefaultsKey.originX) != nil {
+            values[MiniDefaultsKey.originX] = defaults.double(forKey: MiniDefaultsKey.originX)
+        }
+        if defaults.object(forKey: MiniDefaultsKey.originY) != nil {
+            values[MiniDefaultsKey.originY] = defaults.double(forKey: MiniDefaultsKey.originY)
+        }
+        if defaults.object(forKey: MiniDefaultsKey.alwaysOnTop) != nil {
+            values[MiniDefaultsKey.alwaysOnTop] = defaults.bool(forKey: MiniDefaultsKey.alwaysOnTop)
+        }
+        if defaults.object(forKey: MiniDefaultsKey.allSpaces) != nil {
+            values[MiniDefaultsKey.allSpaces] = defaults.bool(forKey: MiniDefaultsKey.allSpaces)
+        }
+        return miniDecodeDefaults(values)
+    }
+
+    func persistMini() {
+        guard !snapshotLocked else { return }
+        let encoded = miniEncodeDefaults(mini)
+        let defaults = UserDefaults.standard
+        defaults.set(mini.active, forKey: MiniDefaultsKey.active)
+        defaults.set(mini.layout.rawValue, forKey: MiniDefaultsKey.layout)
+        defaults.set(mini.size.rawValue, forKey: MiniDefaultsKey.size)
+        defaults.set(mini.alwaysOnTop, forKey: MiniDefaultsKey.alwaysOnTop)
+        defaults.set(mini.allSpaces, forKey: MiniDefaultsKey.allSpaces)
+        if let x = encoded[MiniDefaultsKey.originX] as? Double {
+            defaults.set(x, forKey: MiniDefaultsKey.originX)
+        }
+        if let y = encoded[MiniDefaultsKey.originY] as? Double {
+            defaults.set(y, forKey: MiniDefaultsKey.originY)
+        }
+    }
+
+    func currentLocalPath() -> String {
+        let index = engine.playlistCurrent
+        guard index >= 0 else { return "" }
+        return engine.playlistPath(index)
+    }
+
+    func refreshMiniArt() {
+        let backing = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        let needed = miniArtPixelSide(layout: mini.layout, size: mini.size, backingScale: backing)
+        let request = miniArtRequest(
+            showingCompanion: showingCompanion,
+            companion: companion,
+            spotifyImages: spotifySession.playbackContext.albumImages,
+            neededSide: needed,
+            localPath: currentLocalPath()
+        )
+        if request.key == "none" {
+            miniArtImage = nil
+            return
+        }
+        if let cached = albumArt.image(for: request.key) {
+            miniArtImage = cached
+            return
+        }
+        miniArtImage = albumArt.image(for: request.key)
+        if !request.remoteURL.isEmpty {
+            albumArt.requestRemote(urlString: request.remoteURL, key: request.key)
+        } else if !request.localPath.isEmpty {
+            albumArt.requestLocal(path: request.localPath, key: request.key)
         }
     }
 

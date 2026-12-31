@@ -22,6 +22,7 @@ The shell:
 - Standard application, Window, and Help menus, including Hide Ulm and Services
 - Finder document types for the audio formats Ulm already opens
 - Companion shuffle, repeat, stop, and dimmed EQ / playlist-edit keys, documented in [`docs/companion-controls.md`](../docs/companion-controls.md)
+- Mini player (`⇧⌘M`) with Tile, Deck, and Strip layouts, album art, and a persisted floating frame
 
 ## Build
 

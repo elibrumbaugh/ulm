@@ -46,6 +46,32 @@ struct SettingsView: View {
                         .onChange(of: model.autoHideEq) { _, value in
                             model.applyAutoHideEq(value)
                         }
+                    Picker("Mini layout", selection: $model.miniLayout) {
+                        Text("Tile").tag("tile")
+                        Text("Deck").tag("deck")
+                        Text("Strip").tag("strip")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: model.miniLayout) { _, value in
+                        model.applyMiniLayout(value)
+                    }
+                    Picker("Mini size", selection: $model.miniSize) {
+                        Text("S").tag("small")
+                        Text("M").tag("medium")
+                        Text("L").tag("large")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: model.miniSize) { _, value in
+                        model.applyMiniSize(value)
+                    }
+                    Toggle("Mini always on top", isOn: $model.miniAlwaysOnTop)
+                        .onChange(of: model.miniAlwaysOnTop) { _, value in
+                            model.applyMiniAlwaysOnTop(value)
+                        }
+                    Toggle("Mini on all Spaces", isOn: $model.miniAllSpaces)
+                        .onChange(of: model.miniAllSpaces) { _, value in
+                            model.applyMiniAllSpaces(value)
+                        }
                 }
                 section("APPEARANCE") {
                     Picker("Skin", selection: $model.appearance) {
@@ -234,6 +260,10 @@ final class SettingsModel: ObservableObject {
     @Published var menuBarTitleStyle: String
     @Published var autoHideEq: Bool
     @Published var globalHotkeys: Bool
+    @Published var miniLayout: String
+    @Published var miniSize: String
+    @Published var miniAlwaysOnTop: Bool
+    @Published var miniAllSpaces: Bool
     @Published var ytmBridgeNote: String
     @Published var ytmBridgePath: String
     @Published var spotifyNeedsReconnect: Bool
@@ -256,6 +286,7 @@ final class SettingsModel: ObservableObject {
         ("⌘1 ⌘2 ⌘3", "Main, EQ, playlist"),
         ("⌘D", "Cycle 1×, 1.25×, 1.5×, 2× scale"),
         ("⌥⌘T", "Always on top"),
+        ("⇧⌘M", "Mini player"),
         ("⌘,", "Settings"),
     ]
 
@@ -281,6 +312,10 @@ final class SettingsModel: ObservableObject {
         menuBarTitleStyle = player.menuBarTitleStyle.rawValue
         autoHideEq = player.autoHideEqInCompanion
         globalHotkeys = player.globalHotkeysEnabled
+        miniLayout = player.mini.layout.rawValue
+        miniSize = player.mini.size.rawValue
+        miniAlwaysOnTop = player.mini.alwaysOnTop
+        miniAllSpaces = player.mini.allSpaces
         ytmBridgeNote = player.ytmBridgeNote
         ytmBridgePath = Self.ytmBridgeFolderPath()
         spotifyNeedsReconnect = player.spotifySession.needsReconnect
@@ -329,6 +364,10 @@ final class SettingsModel: ObservableObject {
         menuBarTitleStyle = player.menuBarTitleStyle.rawValue
         autoHideEq = player.autoHideEqInCompanion
         globalHotkeys = player.globalHotkeysEnabled
+        miniLayout = player.mini.layout.rawValue
+        miniSize = player.mini.size.rawValue
+        miniAlwaysOnTop = player.mini.alwaysOnTop
+        miniAllSpaces = player.mini.allSpaces
         ytmBridgeNote = player.ytmBridgeNote
         ytmBridgePath = Self.ytmBridgeFolderPath()
         spotifyNeedsReconnect = player.spotifySession.needsReconnect
@@ -390,6 +429,36 @@ final class SettingsModel: ObservableObject {
 
     func applyAlwaysOnTop(_ value: Bool) {
         player?.setAlwaysOnTop(value)
+        reload()
+    }
+
+    func applyMiniLayout(_ value: String) {
+        guard let layout = MiniLayout(rawValue: value) else { return }
+        player?.mini = miniApplyingLayout(player?.mini ?? .default, layout: layout)
+        player?.persistMini()
+        player?.refresh()
+        reload()
+    }
+
+    func applyMiniSize(_ value: String) {
+        guard let size = MiniSize(rawValue: value) else { return }
+        player?.mini = miniApplyingSize(player?.mini ?? .default, size: size)
+        player?.persistMini()
+        player?.refresh()
+        reload()
+    }
+
+    func applyMiniAlwaysOnTop(_ value: Bool) {
+        player?.mini.alwaysOnTop = value
+        player?.persistMini()
+        player?.refresh()
+        reload()
+    }
+
+    func applyMiniAllSpaces(_ value: Bool) {
+        player?.mini.allSpaces = value
+        player?.persistMini()
+        player?.refresh()
         reload()
     }
 
